@@ -134,7 +134,7 @@ partial class Library
     // zip del perfil: exactamente sus mods activos, con su configuración y sin datos de partidas
     public void Export(Profile p, string zipFile)
     {
-        List<ModEntry> on = Mods.Where(m => p.IsOn(m.Folder)).ToList();
+        List<ModEntry> on = p.Active;
         if (on.Count == 0) throw new UserException(L.T("Este perfil no tiene mods activos."));
         if (string.IsNullOrEmpty(p.PackageId)) { p.PackageId = Guid.NewGuid().ToString("N"); p.SaveInfoFile(); }
         string tmp = zipFile + ".tmp";
@@ -179,35 +179,19 @@ partial class Library
             string name = Fs.Get(d, "nombre"), id = Fs.Get(d, "paquete"), src = Path.Combine(tmp, "mods");
             if (name == "" || id == "" || !Directory.Exists(src)) throw new UserException(L.T("El archivo no contiene un perfil válido."));
 
-            // a la biblioteca solo entra lo que falta o es más nuevo
-            string forLib = Path.Combine(tmp, "biblioteca");
-            Fs.CopyTree(src, forLib, true);
-            AbsorbPackage(forLib, log);
-            progress(80);
-
             Profile prof = Profiles.FirstOrDefault(p => SameId(p.PackageId, id));
             if (prof == null)
             {
                 string n = name;
                 for (int i = 2; Profiles.Any(p => p.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)); i++) n = name + " " + i;
-                prof = created = Create(n, new string[0]);
+                prof = created = Create(n);
                 prof.PackageId = id;
                 prof.SaveInfoFile();
             }
-            HashSet<string> wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            string[] tops = Directory.GetDirectories(Fs.Long(src));
-            for (int i = 0; i < tops.Length; i++)
-            {
-                ModEntry m = ModEntry.Read(tops[i]);
-                if (m == null) continue;
-                ModEntry inLib = Mods.FirstOrDefault(x => x.Parts.Any(a => m.Parts.Any(b => a.Id.Equals(b.Id, StringComparison.OrdinalIgnoreCase))));
-                if (inLib == null) continue;
-                prof.Replace(inLib.Folder, Fs.Short(tops[i]));
-                prof.Set(inLib.Folder, true);
-                wanted.Add(inLib.Folder);
-                progress(80 + 20 * (i + 1) / tops.Length);
-            }
-            foreach (ModEntry m in Mods) if (!wanted.Contains(m.Folder)) prof.Set(m.Folder, false);
+            // exactamente los mods del paquete; los demás del perfil se desactivan
+            List<string> wanted = prof.Install(src, log);
+            foreach (ModEntry m in prof.Mods.ToList()) if (!wanted.Contains(m.Folder, StringComparer.OrdinalIgnoreCase)) prof.Set(m.Folder, false);
+            progress(100);
             return prof;
         }
         catch (InvalidDataException) { throw new UserException(L.T("El perfil está dañado; vuelve a descargarlo.")); }
@@ -218,10 +202,12 @@ partial class Library
     // Trae los mods de la carpeta Mods del juego (se copian) y crea un perfil con ellos.
     public Profile ImportGameMods(string name, Action<string> log)
     {
-        List<string> added = Add(Path.Combine(Game, "Mods"), log);
         string n = name;
         for (int i = 2; Profiles.Any(p => p.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)); i++) n = name + " " + i;
-        return Create(n, added);
+        Profile prof = Create(n);
+        try { Add(prof, Path.Combine(Game, "Mods"), log); }
+        catch { try { Delete(prof); } catch { } throw; }
+        return prof;
     }
 
     public int GameModCount()

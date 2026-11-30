@@ -82,7 +82,7 @@ partial class LauncherUi
     readonly Library lib;
     public readonly Window W;
     readonly ListBox profiles, mods, saves;
-    readonly TextBlock title, sub, vanilla, status, busyText, noSaves;
+    readonly TextBlock title, sub, vanilla, status, busyText, noSaves, noMods;
     readonly TabControl tabs;
     readonly TabItem modsTab, savesTab, vanillaTab, setupTab;
     readonly TextBlock gameText, smapiText, steamText;
@@ -104,6 +104,7 @@ partial class LauncherUi
     readonly TextBlock offerText;
     readonly List<string> offers = new List<string>(); // descargas detectadas, pendientes de respuesta
     Dictionary<string, Nexus.Update> updates = new Dictionary<string, Nexus.Update>();
+    string updatesFor; // perfil al que corresponden
     DownloadWatcher watcher;
     bool loading, working;
 
@@ -138,7 +139,7 @@ partial class LauncherUi
         W = Ui.Load("ui.xaml");
         profiles = Ui.Find<ListBox>(W, "ProfileList"); mods = Ui.Find<ListBox>(W, "ModList"); saves = Ui.Find<ListBox>(W, "SaveList");
         title = Ui.Find<TextBlock>(W, "TitleText"); sub = Ui.Find<TextBlock>(W, "SubText"); vanilla = Ui.Find<TextBlock>(W, "VanillaText");
-        status = Ui.Find<TextBlock>(W, "Status"); busyText = Ui.Find<TextBlock>(W, "BusyText"); noSaves = Ui.Find<TextBlock>(W, "NoSaves");
+        status = Ui.Find<TextBlock>(W, "Status"); busyText = Ui.Find<TextBlock>(W, "BusyText"); noSaves = Ui.Find<TextBlock>(W, "NoSaves"); noMods = Ui.Find<TextBlock>(W, "NoMods");
         tabs = Ui.Find<TabControl>(W, "Tabs"); busy = Ui.Find<Border>(W, "Busy");
         play = Btn("PlayBtn", Play); dup = Btn("DupBtn", Duplicate); ren = Btn("RenBtn", Rename); del = Btn("DelBtn", Delete);
         Btn("LangBtn", SwitchLanguage).Content = L.En ? "Español" : "English"; // el idioma al que se cambia
@@ -159,7 +160,7 @@ partial class LauncherUi
         Btn("OfferYes", AcceptOffer); Btn("OfferNo", () => { offers.RemoveAt(0); ShowOffer(); });
         Button more = Btn("MoreBtn", () => { });
         more.Click += delegate { more.ContextMenu.PlacementTarget = more; more.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; more.ContextMenu.IsOpen = true; };
-        Item("PageItem", OpenPage); Item("SetPageItem", SetPage); Item("RemoveBtn", RemoveMods); Item("AddDirBtn", AddDir); Item("ExportBtn", Export); Item("OpenModsBtn", () => Open(Cur.ModsDir));
+        Item("PageItem", OpenPage); Item("SetPageItem", SetPage); Item("RemoveBtn", RemoveHere); Item("AddDirBtn", AddDir); Item("ExportBtn", Export); Item("OpenModsBtn", () => Open(Cur.ModsDir));
         Btn("OpenSavesBtn", () => Open(Cur.SavesDir)); Btn("BackupsBtn", () => Open(Cur.BackupsDir));
         Btn("ImportBtn", Import);
         updateBox = Ui.Find<Border>(W, "UpdateBox"); updateText = Ui.Find<TextBlock>(W, "UpdateText"); versionText = Ui.Find<TextBlock>(W, "VersionText");
@@ -419,18 +420,18 @@ partial class LauncherUi
         if (next != null && next.Item.NexusId == i.Id) TellNext(next, lib.PendingOf(Cur).Count(x => !x.Newer && x.Item.NexusId != ""));
     }
 
-    // Tras instalar: activa lo que el mod necesite y ya esté en la biblioteca; lo demás, ofrece descargarlo.
+    // Tras instalar: activa (o copia de otro perfil) lo que el mod necesite; lo demás, ofrece descargarlo.
     // Devuelve true si abrió otra página.
     async Task<bool> Needs(Profile p)
     {
-        Dictionary<string, ModEntry> miss = lib.Missing(p);
-        List<ModEntry> can = miss.Values.Where(m => m != null).Distinct().ToList();
+        Dictionary<string, ModSource> miss = lib.Missing(p);
+        List<ModSource> can = miss.Values.Where(m => m != null).GroupBy(m => m.Mod).Select(g => g.First()).ToList();
         List<string> cannot = miss.Where(x => x.Value == null).Select(x => x.Key).ToList();
         if (can.Count > 0)
         {
-            await Work(L.T("Activando mods necesarios..."), () => { foreach (ModEntry m in can) p.Set(m.Folder, true); });
+            await Work(L.T("Activando mods necesarios..."), () => { foreach (ModSource m in can) lib.Bring(p, m); });
             Reload();
-            Tell(L.T("También se activó lo que necesita: ") + string.Join(", ", can.Select(m => m.Title)) + ".");
+            Tell(L.T("También se activó lo que necesita: ") + string.Join(", ", can.Select(m => m.Mod.Title)) + ".");
         }
         if (cannot.Count == 0) return false;
         List<Nexus.Update> info = new List<Nexus.Update>();
@@ -465,7 +466,7 @@ partial class LauncherUi
                 while (working) await Task.Delay(200);
                 KeyValuePair<string, string> item = arrived.Dequeue();
                 string f = item.Key;
-                Profile p = browserProfile != null && lib.Profiles.Contains(browserProfile) ? browserProfile : null;
+                Profile p = (browserProfile == null ? null : lib.Profiles.FirstOrDefault(x => x.Id == browserProfile.Id)) ?? Cur;
                 int before = Downloadable(p);
                 bool opened = false;
                 List<string> added = await AddTo(p, new[] { f }, item.Value);
@@ -513,9 +514,12 @@ partial class LauncherUi
 
     async void CheckUpdates()
     {
+        Profile p = Cur;
         Dictionary<string, Nexus.Update> u = null;
-        if (!await Work(L.T("Buscando actualizaciones..."), () => u = lib.CheckUpdates())) return;
+        if (!await Work(L.T("Buscando actualizaciones..."), () => u = lib.CheckUpdates(p))) return;
         updates = u;
+        updatesFor = p.Id;
+        if (Cur != p) return;
         ShowProfile();
         status.Text = u.Count == 0 ? L.T("Todos los mods están al día.") : L.T("Hay ") + u.Count + (u.Count == 1 ? L.T(" actualización") : L.T(" actualizaciones")) + L.T(". Pulsa el aviso del mod para abrir su página.");
     }
@@ -689,8 +693,9 @@ partial class LauncherUi
         };
         foreach (Profile p in lib.Profiles)
         {
-            int n = lib.Mods.Count(m => p.IsOn(m.Folder)), k = Profile.ListSaves(p.SavesDir).Count;
-            add(p.Name, n + (n == 1 ? " mod" : " mods") + " · " + k + (k == 1 ? L.T(" partida") : L.T(" partidas")), p);
+            p.Rescan(); // por si se cambió algo en la carpeta
+            int n = p.Active.Count, k = Profile.ListSaves(p.SavesDir).Count;
+            add(p.Name, n + (n == 1 ? " mod" : " mods") + " · " + k + (k == 1 ? L.T(" partida") : L.T(" partidas")) + (p.IsActive ? " · ● " + L.T("en uso") : ""), p);
         }
         add(L.T("Sin mods"), L.T("Juego original"), null);
         if (profiles.SelectedItem == null) profiles.SelectedIndex = select == "vanilla" ? profiles.Items.Count - 1 : 0;
@@ -721,7 +726,8 @@ partial class LauncherUi
         ScrollViewer sv = Scroll(mods);
         double at = same && sv != null ? sv.VerticalOffset : 0;
         mods.Items.Clear();
-        foreach (ModEntry m in lib.Mods)
+        noMods.Visibility = p.Mods.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (ModEntry m in p.Mods)
         {
             ModEntry mod = m;
             DockPanel row = new DockPanel();
@@ -740,7 +746,7 @@ partial class LauncherUi
             row.Children.Add(c);
             StackPanel s = new StackPanel();
             Nexus.Update up;
-            if (updates.TryGetValue(m.Folder, out up) && ModEntry.CompareVersions(up.Version, m.Version) != 0)
+            if (updatesFor == p.Id && updates.TryGetValue(m.Folder, out up) && ModEntry.CompareVersions(up.Version, m.Version) != 0)
             {
                 string url = up.Url;
                 Button b = new Button { Content = L.T("Actualizar a ") + up.Version, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4) };
@@ -787,7 +793,7 @@ partial class LauncherUi
         if (name == null) return;
         Profile p = null;
         // empieza vacío: se eligen los mods en la lista
-        if (await Work(L.T("Creando perfil..."), () => p = lib.Create(name, new string[0]))) ShowProfiles(p.Id);
+        if (await Work(L.T("Creando perfil..."), () => p = lib.Create(name))) ShowProfiles(p.Id);
     }
 
     async void Duplicate()
@@ -831,7 +837,7 @@ partial class LauncherUi
 
     async void AddPaths(string[] paths) { await AddTo(Cur, paths); }
 
-    // Añade archivos o carpetas a la biblioteca y los activa en el perfil. Devuelve lo añadido.
+    // Instala archivos o carpetas en el perfil. Devuelve lo añadido.
     async Task<List<string>> AddTo(Profile p, string[] paths, string page = null)
     {
         List<string> added = new List<string>();
@@ -843,21 +849,21 @@ partial class LauncherUi
                 // un perfil exportado crea su propio perfil
                 if (File.Exists(path) && Package.ReadFile(path) != null)
                     using (Stream z = File.OpenRead(path)) { imported = lib.ImportProfile(z, delegate { }, delegate { }); continue; }
-                List<string> now = lib.Add(path, delegate { });
+                if (p == null) throw new UserException(L.T("Elige primero el perfil donde instalar los mods."));
+                List<string> now = lib.Add(p, path, delegate { });
                 added.AddRange(now);
                 lib.LearnPage(p, now, page ?? (File.Exists(path) ? Archive.NexusId(path) : null), File.Exists(path) ? Archive.NexusDate(path) : 0);
             }
-            if (p != null) foreach (string f in added) p.Set(f, true);
         });
         if (imported != null) { ShowProfiles(imported.Id); status.Text = L.T("Perfil importado: ") + imported.Name + "."; return added; }
         bool wasGuided = p != null && guided == p.Id; // al quedar completo, Reload lo apaga
         Reload();
-        if (added.Count > 0) status.Text = L.T("Añadido: ") + string.Join(", ", added) + (p != null ? L.T(". Activado en ") + p.Name + "." : ".");
+        if (added.Count > 0) status.Text = L.T("Añadido: ") + string.Join(", ", added) + L.T(". Activado en ") + p.Name + ".";
         if (added.Count > 0 && wasGuided)
         {
             List<Pending> left = lib.PendingOf(p).Where(x => !x.Newer && x.Item.NexusId != "").ToList();
             // si el mod recién añadido sigue pendiente (otra versión), no reabrir su página en bucle
-            if (left.Count > 0 && left[0].Have != null && lib.Mods.Any(m => added.Contains(m.Folder) && Nexus.IdOf(m) == left[0].Item.NexusId))
+            if (left.Count > 0 && left[0].Have != null && p.Mods.Any(m => added.Contains(m.Folder) && Nexus.IdOf(m) == left[0].Item.NexusId))
             {
                 guided = null;
                 ShowPending(p);
@@ -908,17 +914,17 @@ partial class LauncherUi
         }
         if (p != null)
         {
-            Dictionary<string, ModEntry> miss = lib.Missing(p);
-            List<ModEntry> can = miss.Values.Where(m => m != null).Distinct().ToList();
+            Dictionary<string, ModSource> miss = lib.Missing(p);
+            List<ModSource> can = miss.Values.Where(m => m != null).GroupBy(m => m.Mod).Select(g => g.First()).ToList();
             List<string> cannot = miss.Where(x => x.Value == null).Select(x => x.Key).ToList();
-            if (can.Count > 0 && Ui.Ask(W, L.T("Este perfil necesita además: ") + string.Join(", ", can.Select(m => m.Title)) + L.T(".\n¿Activarlos?")))
+            if (can.Count > 0 && Ui.Ask(W, L.T("Este perfil necesita además: ") + string.Join(", ", can.Select(m => m.Mod.Title)) + L.T(".\n¿Activarlos?")))
             {
-                await Work(L.T("Activando mods necesarios..."), () => { foreach (ModEntry m in can) p.Set(m.Folder, true); });
+                await Work(L.T("Activando mods necesarios..."), () => { foreach (ModSource m in can) lib.Bring(p, m); });
                 Reload();
             }
             if (cannot.Count > 0)
             {
-                MessageBoxResult r = MessageBox.Show(W, L.T("Faltan mods que no están en la biblioteca:\n") + string.Join("\n", cannot)
+                MessageBoxResult r = MessageBox.Show(W, L.T("Este perfil necesita mods que no tienes:\n") + string.Join("\n", cannot)
                     + L.T("\n\nSí: abrir sus páginas en Nexus para descargarlos.\nNo: jugar sin ellos (los mods que los necesitan no cargarán)."), W.Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
                 if (r == MessageBoxResult.Cancel) return;
                 if (r == MessageBoxResult.Yes)
@@ -1058,21 +1064,21 @@ static class Cli
         if (cmd == "detect") return lib.Game == null ? 2 : 0;
         lib.Load();
         Func<string, Profile> get = n => lib.Profiles.First(p => p.Name == n);
-        Func<string, ModEntry> mod = n => lib.Mods.First(m => m.Folder == n);
         switch (cmd)
         {
             case "list":
-                foreach (ModEntry m in lib.Mods) log("mod " + m.Folder + " | " + m.Title + " " + m.Version + " | " + string.Join(",", m.Parts.Select(x => x.Id)));
-                foreach (Profile p in lib.Profiles) log("perfil " + p.Name + " | " + string.Join(",", lib.Mods.Where(m => p.IsOn(m.Folder)).Select(m => m.Folder)) + " | partidas: " + string.Join(",", Profile.ListSaves(p.SavesDir).Select(s => s.Name)) + " | id " + p.Id);
+                foreach (Profile p in lib.Profiles) log("perfil " + p.Name + " | " + string.Join(",", p.Mods.Select(m => (p.IsOn(m.Folder) ? "" : "-") + m.Folder + " " + m.Version)) + " | partidas: " + string.Join(",", Profile.ListSaves(p.SavesDir).Select(s => s.Name)) + " | id " + p.Id);
                 break;
-            case "new": lib.Create(a, new string[0]); break;
+            case "new": lib.Create(a); break;
             case "dup": lib.Duplicate(get(a), b, true); break;
             case "rename": lib.Rename(get(a), b); break;
             case "delete": lib.Delete(get(a)); break;
-            case "on": get(a).Set(mod(b).Folder, true); break;
-            case "off": get(a).Set(mod(b).Folder, false); break;
-            case "add": foreach (string f in lib.Add(a, log)) log("añadido " + f); break;
-            case "removemod": lib.RemoveMod(mod(a)); break;
+            case "on": get(a).Set(b, true); break;
+            case "off": get(a).Set(b, false); break;
+            case "add": foreach (string f in lib.Add(get(a), b, log)) log("añadido " + f); break;
+            case "removemod": get(a).Remove(b); break;
+            case "copymod": get(b.Split('>')[1]).CopyFrom(get(a), get(a).Mods.First(m => m.Folder == b.Split('>')[0]), b.Split('>').Length > 2); break;
+            case "bring": foreach (ModSource ms in lib.Missing(get(a)).Values.Where(x => x != null).ToList()) lib.Bring(get(a), ms); break;
             case "gamemods": log("perfil " + lib.ImportGameMods(a, log).Name); break;
             case "share": lib.Share(get(a), b); break;
             case "code":
@@ -1085,7 +1091,7 @@ static class Cli
                 if (sd.Offline) log("sin conexión");
                 break;
             case "usecode": ProfileCode pc = ProfileCode.Decode(File.ReadAllText(a)); lib.Describe(pc); log("perfil " + lib.ApplyCode(pc).Name); break;
-            case "setpage": lib.SetPage(mod(a), b); break;
+            case "setpage": lib.SetPage(lib.AllMods.First(m => m.Folder == a), b); break;
             case "savecopy": lib.CopySave(Profile.ListSaves(get(a).SavesDir)[0], b == "vanilla" ? Path.Combine(lib.Root, "pruebavanilla") : get(b).SavesDir); break;
             case "savemove": lib.MoveSave(Profile.ListSaves(get(a).SavesDir)[0], get(b).SavesDir); break;
             case "savedel": lib.DeleteSave(get(a), Profile.ListSaves(get(a).SavesDir)[0]); break;
@@ -1105,9 +1111,10 @@ static class Cli
             case "move": lib.MoveStore(lib.StoreTarget(a), delegate { }); log("en " + lib.Root); break;
             case "usestore": lib.UseStore(lib.StoreTarget(a)); log("en " + lib.Root); break;
             case "export": lib.Export(get(a), b); break;
-            case "missing": foreach (KeyValuePair<string, ModEntry> k in lib.Missing(get(a))) log("falta " + k.Key + " -> " + (k.Value == null ? "?" : k.Value.Folder)); break;
+            case "activate": lib.Activate(a == null ? null : get(a)); break;
+            case "missing": foreach (KeyValuePair<string, ModSource> k in lib.Missing(get(a))) log("falta " + k.Key + " -> " + (k.Value == null ? "?" : k.Value.Mod.Folder + " de " + k.Value.From.Name)); break;
             case "import": lib.ImportSave(get(a), Profile.ListSaves(Library.VanillaSaves).First(s => s.Name == b)); break;
-            case "updates": foreach (KeyValuePair<string, Nexus.Update> k in lib.CheckUpdates()) log("act " + k.Key + " -> " + k.Value.Version + " " + k.Value.Url); break;
+            case "updates": foreach (KeyValuePair<string, Nexus.Update> k in lib.CheckUpdates(get(a))) log("act " + k.Key + " -> " + k.Value.Version + " " + k.Value.Url); break;
             case "lookup": foreach (Nexus.Update u in lib.Lookup(a.Split(','))) log(u.Id + " -> nexus " + u.NexusId + " " + u.Name); break;
             case "play": log("pid " + lib.Play(a == "vanilla" ? null : get(a)).Id); break;
             default: log("orden desconocida"); return 3;

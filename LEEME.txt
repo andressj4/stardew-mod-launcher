@@ -33,6 +33,10 @@ Si un mod no indica su página, añádela en Más > "Indicar la página de Nexus
 Actualizaciones del launcher: al abrirse mira si hay una versión nueva en GitHub y, con un clic, se actualiza y
 se reinicia. Tus perfiles y partidas no cambian.
 
+Cada perfil tiene sus propios mods y configuración: instalar, actualizar o quitar uno no afecta a los demás. Los del
+perfil en uso están en "activo" y los del resto en "perfiles"; al jugar con otro perfil se mueven solos. Para pasar
+mods a otro perfil, selecciónalos y arrástralos sobre él.
+
 Clic derecho en mods, partidas y perfiles abre su menú (activar, configurar, copiar, restaurar, borrar...). Con Ctrl o
 Mayús se eligen varios. Borrar una partida desde el menú es definitivo.
 

@@ -221,13 +221,12 @@ partial class Library
     public ShareDraft Draft(Profile p)
     {
         // los mods que acompañan a SMAPI no están en Nexus ni hacen falta para jugar igual
-        List<ModEntry> on = Mods.Where(m => p.IsOn(m.Folder) && !m.Parts.All(x => x.Id.StartsWith("SMAPI.", StringComparison.OrdinalIgnoreCase))).ToList();
+        List<ModEntry> on = p.Active.Where(m => !m.Parts.All(x => x.Id.StartsWith("SMAPI.", StringComparison.OrdinalIgnoreCase))).ToList();
         if (on.Count == 0) throw new UserException(L.T("Este perfil no tiene mods activos."));
         if (string.IsNullOrEmpty(p.PackageId)) { p.PackageId = Guid.NewGuid().ToString("N"); p.SaveInfoFile(); }
 
         ShareDraft d = new ShareDraft();
-        d.List = on.Select(m => ModEntry.Read(Path.Combine(p.ModsDir, m.Folder)) ?? m) // la versión que usa este perfil
-            .Select(m => new KeyValuePair<ModEntry, string>(m, Nexus.IdOf(m) ?? "")).ToList();
+        d.List = on.Select(m => new KeyValuePair<ModEntry, string>(m, Nexus.IdOf(m) ?? "")).ToList();
         try
         {
             List<ModEntry> blind = d.List.Where(x => x.Value == "").Select(x => x.Key).ToList();
@@ -268,6 +267,15 @@ partial class Library
     // Completa nombres (los ya conocidos) y últimas versiones (si hay conexión).
     public void Describe(ProfileCode c)
     {
+        // mods instalados que no indican su página: se averigua para reconocerlos en el código
+        List<ModEntry> blind = AllMods.Where(m => Nexus.IdOf(m) == null && !m.Parts.All(x => x.Id.StartsWith("SMAPI.", StringComparison.OrdinalIgnoreCase))).ToList();
+        if (blind.Count > 0)
+            try
+            {
+                foreach (Nexus.Update u in Lookup(blind.SelectMany(m => m.Parts).Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase)).Where(x => !string.IsNullOrEmpty(x.NexusId)))
+                    foreach (ModEntry m in blind.Where(m => Nexus.IdOf(m) == null && m.Parts.Any(x => x.Id.Equals(u.Id, StringComparison.OrdinalIgnoreCase)))) SetPage(m, u.NexusId);
+            }
+            catch (UserException) { }
         Dictionary<string, string> latest = new Dictionary<string, string>();
         try { latest = LatestOf(c.Items.Where(i => i.NexusId != "" && i.Version == "").Select(i => i.NexusId)); } catch (UserException) { }
         foreach (CodeItem i in c.Items)
@@ -295,7 +303,7 @@ partial class Library
 
     public string NameOf(string nexus)
     {
-        ModEntry m = Mods.FirstOrDefault(x => Nexus.IdOf(x) == nexus);
+        ModEntry m = AllMods.FirstOrDefault(x => Nexus.IdOf(x) == nexus);
         PageInfo i;
         return m != null ? m.Title : PagesInfo.TryGetValue(nexus, out i) ? i.Name : "";
     }
@@ -313,11 +321,11 @@ partial class Library
     void SavePages() { File.WriteAllLines(PagesInfoFile, PagesInfo.Values.Select(x => x.Id + "=" + x.Line()).ToArray(), Encoding.UTF8); }
 
     // El archivo bajado era el principal más reciente: la versión de su manifest es la última.
-    void NoteInstalled(List<string> added, string nexus, long fileDate)
+    void NoteInstalled(Profile p, List<string> added, string nexus, long fileDate)
     {
         PageInfo i;
         if (nexus == null || fileDate == 0 || !PagesInfo.TryGetValue(nexus, out i) || i.MainDate == 0 || fileDate < i.MainDate) return;
-        ModEntry m = Mods.FirstOrDefault(x => added.Contains(x.Folder) && Nexus.IdOf(x) == nexus);
+        ModEntry m = p.Mods.FirstOrDefault(x => added.Contains(x.Folder) && Nexus.IdOf(x) == nexus);
         if (m == null) return;
         i.Installed = CodeItem.Clean(m.Version, 40);
         SavePages();
@@ -340,7 +348,7 @@ partial class Library
         return i.NexusId != "" ? Nexus.IdOf(m) == i.NexusId : m.Parts.Any(x => x.Id.Equals(i.Uid, StringComparison.OrdinalIgnoreCase));
     }
 
-    // Crea (o pone al día) el perfil del código: activa los mods que ya están en la biblioteca y anota la lista.
+    // Crea (o pone al día) el perfil del código: activa los mods que ya tiene, copia los que tenga otro perfil y anota la lista.
     public Profile ApplyCode(ProfileCode c)
     {
         Profile p = Profiles.FirstOrDefault(x => SameId(x.PackageId, c.Id));
@@ -348,15 +356,22 @@ partial class Library
         {
             string n = c.Name;
             for (int i = 2; Profiles.Any(x => x.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)); i++) n = c.Name + " " + i;
-            p = Create(n, new string[0]);
+            p = Create(n);
             p.PackageId = c.Id + Guid.NewGuid().ToString("N").Substring(8);
             p.SaveInfoFile();
         }
         File.WriteAllLines(ListFile(p), c.Items.Select(i => i.Line()).ToArray(), Encoding.UTF8);
-        foreach (ModEntry m in Mods)
+        foreach (ModEntry m in p.Mods.ToList())
         {
             if (c.Items.Any(i => Is(m, i))) p.Set(m.Folder, true);
             else if (!m.Parts.All(x => x.Id.StartsWith("SMAPI.", StringComparison.OrdinalIgnoreCase))) p.Set(m.Folder, false);
+        }
+        // lo que ya tiene otro perfil, en la versión pedida, no hace falta descargarlo
+        foreach (CodeItem i in c.Items.Where(x => !p.Mods.Any(m => Is(m, x))))
+        {
+            ModSource s = Profiles.Where(o => o.Id != p.Id).SelectMany(o => o.Mods.Where(m => Is(m, i)).Select(m => new ModSource { Mod = m, From = o }))
+                .FirstOrDefault(x => i.Version != "" ? x.Mod.Parts.Any(q => SameVersion(q.Version, i.Version)) : i.Latest == "" || ModEntry.CompareVersions(x.Mod.Version, i.Latest) >= 0);
+            if (s != null) p.CopyFrom(s.From, s.Mod, false);
         }
         return p;
     }
@@ -371,9 +386,8 @@ partial class Library
         foreach (CodeItem i in File.ReadAllLines(ListFile(p), Encoding.UTF8).Select(CodeItem.Parse).Where(x => x != null))
         {
             if (i.Title == "" && i.NexusId != "") i.Title = NameOf(i.NexusId);
-            ModEntry m = Mods.FirstOrDefault(x => Is(x, i));
+            ModEntry m = p.Mods.FirstOrDefault(x => Is(x, i));
             if (m == null) { r.Add(new Pending { Item = i }); continue; }
-            if (p.IsOn(m.Folder)) m = ModEntry.Read(Path.Combine(p.ModsDir, m.Folder)) ?? m;
             if (i.Want == "" || m.Parts.Any(x => SameVersion(x.Version, i.Want))) continue;
             int cmp = ModEntry.CompareVersions(m.Version, i.Want);
             if (cmp > 0 && i.Version == "") continue; // pide la última y ya se tiene algo más nuevo
@@ -393,9 +407,9 @@ partial class Library
     public void LearnPage(Profile p, List<string> added, string nexus, long fileDate)
     {
         if (nexus == null) return;
-        foreach (ModEntry m in Mods.Where(m => added.Contains(m.Folder) && Nexus.IdOf(m) == null)) SetPage(m, nexus);
-        if (p != null && added.Count > 0 && PendingOf(p).Any(x => x.Have == null && x.Item.NexusId == nexus))
-            SetPage(Mods.First(m => added.Contains(m.Folder)), nexus);
-        NoteInstalled(added, nexus, fileDate);
+        foreach (ModEntry m in p.Mods.Where(m => added.Contains(m.Folder) && Nexus.IdOf(m) == null)) SetPage(m, nexus);
+        if (added.Count > 0 && PendingOf(p).Any(x => x.Have == null && x.Item.NexusId == nexus))
+            SetPage(p.Mods.First(m => added.Contains(m.Folder)), nexus);
+        NoteInstalled(p, added, nexus, fileDate);
     }
 }

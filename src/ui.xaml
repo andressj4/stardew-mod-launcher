@@ -94,7 +94,7 @@
                 <Button.ContextMenu><ContextMenu>
                   <MenuItem x:Name="PageItem" Header="Ver página del mod seleccionado"/>
                   <MenuItem x:Name="SetPageItem" Header="Indicar la página de Nexus del mod seleccionado..."/>
-                  <MenuItem x:Name="RemoveBtn" Header="Quitar de la biblioteca el mod seleccionado"/>
+                  <MenuItem x:Name="RemoveBtn" Header="Quitar de este perfil los mods seleccionados"/>
                   <Separator/>
                   <MenuItem x:Name="AddDirBtn" Header="Añadir carpeta de mods..."/>
                   <MenuItem x:Name="GameModsItem" Header="Traer los mods de la carpeta del juego"/>
@@ -113,7 +113,10 @@
               </StackPanel>
             </Border>
             <Border Background="White" CornerRadius="8" BorderBrush="#E8DFC8" BorderThickness="1">
-              <ListBox x:Name="ModList" SelectionMode="Extended" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Row}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+              <Grid>
+                <ListBox x:Name="ModList" SelectionMode="Extended" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Row}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                <TextBlock x:Name="NoMods" IsHitTestVisible="False" Text="Este perfil aún no tiene mods. Búscalos en Nexus, añade un archivo o arrástralos desde otro perfil." Foreground="#6A6250" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" TextWrapping="Wrap" TextAlignment="Center"/>
+              </Grid>
             </Border>
           </DockPanel>
         </TabItem>

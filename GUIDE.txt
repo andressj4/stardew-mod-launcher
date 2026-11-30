@@ -33,6 +33,10 @@ If a mod doesn't say its page, add it in More > "Set the Nexus page of the selec
 Launcher updates: on start it checks GitHub for a new version and, with one click, updates and restarts.
 Your profiles and saves are not changed.
 
+Each profile has its own mods and settings: installing, updating or removing one does not affect the others. Those of
+the profile in use are in "activo" and the rest in "perfiles"; they move by themselves when you play another profile.
+To take mods to another profile, select them and drag them onto it.
+
 Right-click mods, saves and profiles for their menu (enable, settings, copy, restore, delete...). Use Ctrl or Shift
 to select several. Deleting a save from the menu is permanent.
 

@@ -22,15 +22,10 @@ partial class Profile
         return d == null ? new List<string>() : Directory.GetFiles(Fs.Long(d), "config.json", SearchOption.AllDirectories).Select(Fs.Short).ToList();
     }
 
-    // vuelve a la configuración que trae el mod; si no trae, se borra y el mod la crea al jugar
+    // se borra; el mod crea la suya por defecto al jugar
     public void ResetConfig(string folder)
     {
-        string d = ModDir(folder), src = Path.Combine(lib.ModsDir, folder);
-        foreach (string f in Configs(folder))
-        {
-            string orig = src + f.Substring(d.Length);
-            if (File.Exists(Fs.Long(orig))) File.Copy(Fs.Long(orig), Fs.Long(f), true); else File.Delete(Fs.Long(f));
-        }
+        foreach (string f in Configs(folder)) File.Delete(Fs.Long(f));
     }
 }
 

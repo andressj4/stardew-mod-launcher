@@ -1,4 +1,4 @@
-// Motor del launcher: instalación de SMAPI, biblioteca de mods, perfiles, partidas y arranque del juego.
+// Motor del launcher: perfiles, partidas y arranque del juego.
 // C# 5 (compilador incluido en Windows), sin dependencias externas.
 using System;
 using System.Collections;
@@ -29,6 +29,36 @@ static class Fs
     // tipos que los mods no modifican: se enlazan en vez de copiarse para no duplicar espacio
     static readonly HashSet<string> Static = new HashSet<string>(
         new[] { ".png", ".ogg", ".wav", ".dll", ".pdb", ".tmx", ".tbin", ".tsx", ".xnb" }, StringComparer.OrdinalIgnoreCase);
+
+    static bool SameContent(string a, string b)
+    {
+        using (FileStream x = File.OpenRead(a))
+        using (FileStream y = File.OpenRead(b))
+        {
+            if (x.Length != y.Length) return false;
+            byte[] p = new byte[65536], q = new byte[65536];
+            int n;
+            while ((n = x.Read(p, 0, p.Length)) > 0)
+            {
+                int m = 0, r;
+                while (m < n && (r = y.Read(q, m, n - m)) > 0) m += r;
+                if (m != n) return false;
+                for (int i = 0; i < n; i++) if (p[i] != q[i]) return false;
+            }
+            return true;
+        }
+    }
+
+    // sustituye file por un enlace a existing si son estáticos e idénticos
+    public static bool LinkIfSame(string existing, string file)
+    {
+        if (!Static.Contains(Path.GetExtension(file)) || !File.Exists(existing) || new FileInfo(existing).Length != new FileInfo(file).Length || !SameContent(existing, file)) return false;
+        string tmp = file + ".enlace";
+        if (!CreateHardLink(tmp, existing, IntPtr.Zero)) return false;
+        try { File.Delete(file); File.Move(tmp, file); }
+        catch { if (File.Exists(file)) File.Delete(tmp); else File.Move(tmp, file); throw; }
+        return true;
+    }
 
     public static bool Link(string existing, string newFile) { return Static.Contains(Path.GetExtension(existing)) && CreateHardLink(newFile, existing, IntPtr.Zero); }
 
@@ -196,7 +226,7 @@ class Manifest
     }
 }
 
-// Una carpeta de primer nivel de la biblioteca; puede agrupar varios mods (p. ej. código + paquetes de contenido).
+// Una carpeta de mod de un perfil; puede agrupar varios mods (p. ej. código + paquetes de contenido).
 class ModEntry
 {
     public string Folder;
@@ -255,7 +285,6 @@ partial class Profile
     public Profile(Library lib, string id, string name) { this.lib = lib; Id = id; Name = name; }
 
     public string Dir { get { return Path.Combine(lib.ProfilesDir, Id); } }
-    public string ModsDir { get { return Path.Combine(Dir, "Mods"); } }
     public string DataDir { get { return Path.Combine(Library.SavesRoot, Id); } }
     public string SavesDir { get { return Path.Combine(DataDir, "Saves"); } }
     public string BackupsDir { get { return Path.Combine(DataDir, "Respaldos"); } }
@@ -272,29 +301,21 @@ partial class Profile
         if (on == isOn) return;
         if (on)
         {
-            if (Directory.Exists(Fs.Long(Off(folder)))) Fs.Move(Off(folder), On(folder));
-            else
-            {
-                // se prepara aparte para que un fallo no deje un mod a medias
-                string tmp = Path.Combine(Dir, "_nuevo");
-                Fs.Delete(tmp);
-                Fs.CopyTree(Path.Combine(lib.ModsDir, folder), tmp, true);
-                Fs.Move(tmp, On(folder));
-            }
+            if (!Directory.Exists(Fs.Long(Off(folder)))) return; // no está en este perfil
+            Fs.Move(Off(folder), On(folder));
         }
         else
         {
             Fs.Delete(Off(folder));
             Fs.Move(On(folder), Off(folder));
         }
+        Rescan();
     }
-
-    // Vuelve a poner la versión de la biblioteca conservando la configuración y los datos del perfil.
-    public void Refresh(string folder) { if (Has(folder)) Replace(folder, Path.Combine(lib.ModsDir, folder)); }
 
     // Pone en el perfil el mod que hay en src; si ya estaba, conserva su configuración, sus datos y si está activo.
     public void Replace(string folder, string src)
     {
+        Rescan();
         string cur = IsOn(folder) ? On(folder) : Off(folder);
         string tmp = Path.Combine(Dir, "_nuevo"), old = Path.Combine(Dir, "_viejo");
         Fs.Delete(tmp); Fs.Delete(old);
@@ -316,7 +337,7 @@ partial class Profile
         Fs.Delete(old);
     }
 
-    public void Remove(string folder) { Fs.Delete(On(folder)); Fs.Delete(Off(folder)); }
+    public void Remove(string folder) { Fs.Delete(On(folder)); Fs.Delete(Off(folder)); Rescan(); }
 
     public void SaveInfoFile()
     {
@@ -361,7 +382,6 @@ partial class Library
     public readonly string Base; // junto al exe: ajustes
     public string Root;          // biblioteca y perfiles; la misma que Base salvo que se haya movido
     Dictionary<string, string> settings = new Dictionary<string, string>();
-    public List<ModEntry> Mods = new List<ModEntry>();
     public List<Profile> Profiles = new List<Profile>();
 
     public Library(string dir, string game)
@@ -390,7 +410,6 @@ partial class Library
         get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StardewValley", "Saves"); }
     }
 
-    public string ModsDir { get { return Path.Combine(Root, "biblioteca"); } }
     public string ProfilesDir { get { return Path.Combine(Root, "perfiles"); } }
     public string Exe { get { return Package.Self; } }
     public string SmapiExe { get { return Path.Combine(Game, "StardewModdingAPI.exe"); } }
@@ -399,18 +418,8 @@ partial class Library
 
     public void Load()
     {
-        Directory.CreateDirectory(ModsDir);
         Directory.CreateDirectory(ProfilesDir);
         foreach (KeyValuePair<string, string> k in Fs.ReadInfo(PagesFile)) Nexus.Pages[k.Key] = k.Value;
-        Mods = new List<ModEntry>();
-        foreach (string d in Directory.GetDirectories(Fs.Long(ModsDir)))
-        {
-            if (Path.GetFileName(d).StartsWith(".")) continue;
-            ModEntry m = ModEntry.Read(d);
-            if (m != null) Mods.Add(m);
-        }
-        Mods = Mods.OrderBy(m => m.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
-
         Profiles = new List<Profile>();
         foreach (string d in Directory.GetDirectories(ProfilesDir))
         {
@@ -419,6 +428,8 @@ partial class Library
             Profiles.Add(new Profile(this, Path.GetFileName(d), Fs.Get(Fs.ReadInfo(file), "nombre")) { PackageId = Fs.Get(Fs.ReadInfo(file), "paquete") });
         }
         Profiles = Profiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        LoadActive();
+        MigrateLibrary();
     }
 
     // ---- perfiles ----
@@ -430,7 +441,7 @@ partial class Library
             throw new UserException(L.T("Ya hay un perfil llamado \"") + name.Trim() + "\".");
     }
 
-    public Profile Create(string name, IEnumerable<string> folders)
+    public Profile Create(string name)
     {
         CheckName(name, null);
         Profile p = new Profile(this, Guid.NewGuid().ToString("N").Substring(0, 6), name.Trim());
@@ -438,7 +449,6 @@ partial class Library
         {
             p.SaveInfoFile();
             Directory.CreateDirectory(p.SavesDir);
-            foreach (string f in folders) p.Set(f, true);
         }
         catch { Fs.Delete(p.Dir); throw; }
         Profiles.Add(p);
@@ -448,7 +458,7 @@ partial class Library
 
     public Profile Duplicate(Profile src, string name, bool withSaves)
     {
-        Profile p = Create(name, new string[0]);
+        Profile p = Create(name);
         try
         {
             foreach (string d in Directory.GetDirectories(src.ModsDir))
@@ -469,6 +479,7 @@ partial class Library
     // Las partidas no se borran: pasan a "Perfiles\_eliminados".
     public void Delete(Profile p)
     {
+        if (p.IsActive) Activate(null);
         if (Directory.Exists(p.DataDir))
         {
             if (Profile.ListSaves(p.SavesDir).Count > 0)
@@ -481,108 +492,6 @@ partial class Library
 
     // ---- mods ----
 
-    // Incorpora a la biblioteca los mods que haya bajo dir (la carpeta se mueve). Devuelve las carpetas añadidas.
-    // keepNewer: no reemplaza un mod de la biblioteca por una versión más antigua.
-    List<string> Absorb(string dir, bool keepNewer, Action<string> log)
-    {
-        List<string> tops = new List<string>(), added = new List<string>();
-        Tops(dir, tops);
-        if (tops.Count == 0) throw new UserException(L.T("No se encontró ningún mod (falta manifest.json)."));
-        foreach (string top in tops)
-        {
-            ModEntry m = ModEntry.Read(top);
-            if (m == null || m.Parts.Any(x => x.Id == BridgeId)) continue;
-            string folder = Fs.SafeName(m.Folder);
-            // si el mismo mod ya está con otro nombre de carpeta, se conserva ese nombre
-            ModEntry same = Mods.FirstOrDefault(x => x.Parts.Any(a => m.Parts.Any(b => a.Id.Equals(b.Id, StringComparison.OrdinalIgnoreCase))));
-            if (same != null) folder = same.Folder;
-            Func<ModEntry, Manifest, bool> has = (e, x) => e.Parts.Any(y => y.Id.Equals(x.Id, StringComparison.OrdinalIgnoreCase));
-            string dst = Path.Combine(ModsDir, folder);
-            if (same != null && keepNewer && m.Parts.All(x => has(same, x)) && ModEntry.CompareVersions(same.Version, m.Version) >= 0)
-            {
-                continue;
-            }
-            string source = Fs.Short(top);
-            if (same != null && same.Parts.Any(x => !has(m, x)))
-            {
-                // el archivo trae solo parte de un mod compuesto (p. ej. un arreglo): se reemplaza esa parte y se conserva el resto
-                source = Path.Combine(ModsDir, "._mezcla");
-                Fs.Delete(source);
-                Fs.CopyTree(dst, source, false);
-                string baseDir = Fs.Long(dst);
-                foreach (Manifest x in m.Parts)
-                {
-                    Manifest cur = same.Parts.FirstOrDefault(y => y.Id.Equals(x.Id, StringComparison.OrdinalIgnoreCase));
-                    string into = cur != null ? source + cur.Dir.Substring(baseDir.Length) : Path.Combine(source, Path.GetFileName(x.Dir));
-                    Fs.Delete(into);
-                    Fs.CopyTree(x.Dir, into, false);
-                }
-            }
-            // otras carpetas de la biblioteca cuyo contenido ya viene en este mod: SMAPI no carga duplicados
-            List<ModEntry> dups = Mods.Where(e => e != same && e.Parts.All(x => has(m, x))).ToList();
-            string old = Path.Combine(ModsDir, "._viejo");
-            Fs.Delete(old);
-            bool existed = Directory.Exists(Fs.Long(dst));
-            if (existed) Fs.Move(dst, old);
-            try { Fs.Move(source, dst); }
-            catch { if (existed) Fs.Move(old, dst); throw; }
-            Fs.Delete(old);
-            if (existed) foreach (Profile p in Profiles) p.Refresh(folder);
-            foreach (ModEntry e in dups)
-            {
-                foreach (Profile p in Profiles) { if (p.IsOn(e.Folder)) p.Set(folder, true); p.Remove(e.Folder); }
-                Fs.Delete(Path.Combine(ModsDir, e.Folder));
-                Mods.Remove(e);
-            }
-            added.Add(folder);
-            log("  + " + m.Title + " " + m.Version);
-        }
-        Load();
-        return added;
-    }
-
-    public List<string> AbsorbPackage(string dir, Action<string> log) { return Absorb(dir, true, log); }
-
-    // Decide qué carpeta es "un mod": la del manifest, o la que agrupa varias partes de un mismo mod (p. ej. [CP] + código).
-    static void Tops(string dir, List<string> tops)
-    {
-        foreach (string sub in Directory.GetDirectories(Fs.Long(dir)))
-        {
-            if (Path.GetFileName(sub).StartsWith(".") || Path.GetFileName(sub) == "__MACOSX") continue;
-            List<string> found = new List<string>();
-            ModEntry.Find(sub, found);
-            if (found.Count == 0) continue;
-            // carpeta contenedora que solo envuelve (p. ej. "Mods"): bajar un nivel
-            if (!File.Exists(Path.Combine(sub, "manifest.json")) && Path.GetFileName(sub).Equals("Mods", StringComparison.OrdinalIgnoreCase)) Tops(sub, tops);
-            else tops.Add(sub);
-        }
-    }
-
-    public List<string> Add(string path, Action<string> log)
-    {
-        string tmp = Path.Combine(Root, "_tmp");
-        Fs.Delete(tmp);
-        Directory.CreateDirectory(tmp);
-        try
-        {
-            if (Directory.Exists(path))
-            {
-                if (Path.GetFullPath(path).StartsWith(Root + "\\", StringComparison.OrdinalIgnoreCase)) throw new UserException(L.T("Esa carpeta ya pertenece al launcher."));
-                // una carpeta Mods completa, o la carpeta de un mod
-                if (Path.GetFileName(path).Equals("Mods", StringComparison.OrdinalIgnoreCase)) Fs.CopyTree(path, tmp, false);
-                else Fs.CopyTree(path, Path.Combine(tmp, Path.GetFileName(path)), false);
-            }
-            else
-            {
-                if (!Archive.Is(path)) throw new UserException(L.T("Solo se admiten carpetas o archivos .zip, .7z y .rar."));
-                Archive.Extract(path, tmp);
-            }
-            return Absorb(tmp, false, log);
-        }
-        catch (InvalidDataException) { throw new UserException(L.T("El zip está dañado o no es un zip.")); }
-        finally { try { Fs.Delete(tmp); } catch { } }
-    }
-
     string PagesFile { get { return Path.Combine(Root, "paginas.txt"); } }
 
     public void SetPage(ModEntry m, string page)
@@ -593,36 +502,11 @@ partial class Library
         File.WriteAllLines(PagesFile, d.Select(k => k.Key + "=" + k.Value).ToArray(), Encoding.UTF8);
     }
 
-    public void RemoveMod(ModEntry m)
-    {
-        foreach (Profile p in Profiles) p.Remove(m.Folder);
-        Fs.Delete(Path.Combine(ModsDir, m.Folder));
-        Load();
-    }
-
     // datos ligados a una partida concreta que algunos mods dejan en su carpeta data
-    static bool IsSaveData(string f)
+    public static bool IsSaveData(string f)
     {
         return Path.GetFileName(Path.GetDirectoryName(f)).Equals("data", StringComparison.OrdinalIgnoreCase)
             && Regex.IsMatch(Path.GetFileName(f), @"_\d{5,}(_SaveData)?\.(save|json)$", RegexOptions.IgnoreCase);
-    }
-
-    // Dependencias obligatorias que le faltan al perfil: id -> mod de la biblioteca que la aporta (o null).
-    public Dictionary<string, ModEntry> Missing(Profile p)
-    {
-        List<ModEntry> on = Mods.Where(m => p.IsOn(m.Folder)).ToList();
-        HashSet<string> have = new HashSet<string>(on.SelectMany(m => m.Parts).Select(x => x.Id), StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, ModEntry> miss = new Dictionary<string, ModEntry>(StringComparer.OrdinalIgnoreCase);
-        Queue<ModEntry> todo = new Queue<ModEntry>(on);
-        while (todo.Count > 0)
-            foreach (string id in todo.Dequeue().Parts.SelectMany(x => x.Requires))
-            {
-                if (have.Contains(id) || miss.ContainsKey(id)) continue;
-                ModEntry src = Mods.FirstOrDefault(m => m.Parts.Any(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase)));
-                miss[id] = src;
-                if (src != null) todo.Enqueue(src); // sus propias dependencias también cuentan
-            }
-        return miss;
     }
 
     public void ImportSave(Profile p, SaveInfo s)
@@ -636,13 +520,13 @@ partial class Library
     // ---- arranque ----
 
     // Actualizaciones disponibles: carpeta del mod -> actualización.
-    public Dictionary<string, Nexus.Update> CheckUpdates()
+    public Dictionary<string, Nexus.Update> CheckUpdates(Profile p)
     {
-        List<Nexus.Update> all = Nexus.Query(Mods.SelectMany(m => m.Parts).Where(x => !x.Id.StartsWith("SMAPI.", StringComparison.OrdinalIgnoreCase)), SmapiVersion, GameVersion, false);
+        List<Nexus.Update> all = Nexus.Query(p.Mods.SelectMany(m => m.Parts).Where(x => !x.Id.StartsWith("SMAPI.", StringComparison.OrdinalIgnoreCase)), SmapiVersion, GameVersion, false);
         Dictionary<string, Nexus.Update> d = new Dictionary<string, Nexus.Update>();
         foreach (Nexus.Update u in all.Where(u => !string.IsNullOrEmpty(u.Version)))
         {
-            ModEntry m = Mods.FirstOrDefault(e => e.Parts.Any(x => x.Id.Equals(u.Id, StringComparison.OrdinalIgnoreCase)));
+            ModEntry m = p.Mods.FirstOrDefault(e => e.Parts.Any(x => x.Id.Equals(u.Id, StringComparison.OrdinalIgnoreCase)));
             if (m != null && !d.ContainsKey(m.Folder)) d[m.Folder] = u;
         }
         return d;
@@ -677,6 +561,7 @@ partial class Library
         si.EnvironmentVariables.Remove("SDV_PERFIL_SAVES");
         if (p == null)
         {
+            Activate(null);
             si.FileName = Vanilla;
             return Process.Start(si);
         }
@@ -689,6 +574,7 @@ partial class Library
             catch (UnauthorizedAccessException) { throw new UserException(L.T("El juego se actualizó. Pulsa \"Reinstalar\" en la pestaña \"SMAPI y Steam\".")); }
 
         p.BackupSaves();
+        Activate(p);
 
         // mod que separa las partidas; si no se puede preparar, no se abre el juego
         string bridge = Path.Combine(p.ModsDir, BridgeFolder);

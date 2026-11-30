@@ -17,7 +17,10 @@ partial class LauncherUi
         Menu(mods, ModMenu);
         Menu(saves, SaveMenu);
         Menu(profiles, ProfileMenu);
-        mods.KeyDown += (s, e) => { if (e.Key == Key.Delete && Cur != null) { e.Handled = true; Try(RemoveMods); } };
+        Draggable(mods, DragMods, () => SelMods);
+        Draggable(saves, DragSaves, () => SelSaves);
+        DropTarget();
+        mods.KeyDown += (s, e) => { if (e.Key == Key.Delete && Cur != null) { e.Handled = true; Try(RemoveHere); } };
         saves.KeyDown += (s, e) => { if (e.Key == Key.Delete && Cur != null) { e.Handled = true; Try(DeleteSaves); } };
     }
 
@@ -73,8 +76,8 @@ partial class LauncherUi
         List<ModEntry> sel = SelMods;
         if (sel.Count == 0)
         {
-            Add(m, L.T("Activar todos"), () => SetAll(lib.Mods, true));
-            Add(m, L.T("Desactivar todos"), () => SetAll(lib.Mods, false));
+            Add(m, L.T("Activar todos"), () => SetAll(p.Mods, true), p.Mods.Count > 0);
+            Add(m, L.T("Desactivar todos"), () => SetAll(p.Mods, false), p.Mods.Count > 0);
             Sep(m);
             Add(m, L.T("Buscar en Nexus Mods"), BrowseNexus);
             Add(m, L.T("Buscar actualizaciones"), CheckUpdates);
@@ -87,31 +90,26 @@ partial class LauncherUi
         List<ModEntry> off = sel.Where(x => !p.IsOn(x.Folder)).ToList(), on = sel.Where(x => p.IsOn(x.Folder)).ToList();
         if (off.Count > 0) Add(m, N(L.T("Activar"), off.Count), () => SetAll(off, true));
         if (on.Count > 0) Add(m, N(L.T("Desactivar"), on.Count), () => SetAll(on, false));
-        MenuItem all = Add(m, L.T("En todos los perfiles"), null);
-        Add(all.Items, L.T("Activar"), () => SetEverywhere(sel, true));
-        Add(all.Items, L.T("Desactivar"), () => SetEverywhere(sel, false));
-        if (lib.Profiles.Count > 1)
-        {
-            MenuItem to = Add(m, L.T("Copiar con su configuración a"), null);
-            foreach (Profile o in lib.Profiles) if (o != p) { Profile dst = o; Add(to.Items, o.Name, () => CopyMods(p, dst, sel), sel.All(x => p.Has(x.Folder))); }
-        }
+        Sep(m);
+        MenuItem to = Add(m, N(L.T("Copiar a otro perfil"), sel.Count), null);
+        foreach (Profile o in lib.Profiles) if (o != p) { Profile dst = o; Add(to.Items, o.Name, () => CopyMods(p, dst, sel)); }
+        if (to.Items.Count > 0) to.Items.Add(new Separator());
+        Add(to.Items, L.T("Nuevo perfil..."), () => CopyToNew(p, sel));
         Sep(m);
         if (one != null)
         {
             Nexus.Update up;
-            if (updates.TryGetValue(one.Folder, out up) && ModEntry.CompareVersions(up.Version, one.Version) != 0) { string u = up.Url; Add(m, L.T("Actualizar a ") + up.Version, () => Browse(u)); }
+            if (updatesFor == p.Id && updates.TryGetValue(one.Folder, out up) && ModEntry.CompareVersions(up.Version, one.Version) != 0) { string u = up.Url; Add(m, L.T("Actualizar a ") + up.Version, () => Browse(u)); }
             Add(m, L.T("Ver página en Nexus"), OpenPage, Nexus.PageOf(one) != null);
             Add(m, L.T("Indicar página de Nexus..."), SetPage);
             Sep(m);
-            Add(m, L.T("Abrir carpeta"), () => Open(p.ModDir(one.Folder) ?? Path.Combine(lib.ModsDir, one.Folder)));
+            Add(m, L.T("Abrir carpeta"), () => Open(p.ModDir(one.Folder) ?? p.ModsDir));
             Add(m, L.T("Editar configuración"), () => EditConfig(p, one), p.Configs(one.Folder).Count > 0);
         }
         Add(m, L.T("Restablecer configuración"), () => ResetConfigs(p, sel), sel.Any(x => p.Configs(x.Folder).Count > 0));
-        Add(m, N(L.T("Reinstalar en este perfil"), sel.Count), () => Reinstall(p, sel), sel.Any(x => p.Has(x.Folder)));
         if (one != null) Add(m, L.T("Información"), () => ModInfo(p, one));
         Sep(m);
-        Add(m, N(L.T("Quitar de este perfil"), sel.Count), () => RemoveHere(p, sel), sel.Any(x => p.Has(x.Folder)));
-        Add(m, N(L.T("Eliminar de todos los perfiles"), sel.Count), RemoveMods);
+        Add(m, N(L.T("Quitar de este perfil"), sel.Count), RemoveHere);
     }
 
     async void SetAll(List<ModEntry> list, bool on)
@@ -121,31 +119,32 @@ partial class LauncherUi
         Reload();
     }
 
-    async void SetEverywhere(List<ModEntry> list, bool on)
-    {
-        if (!Ui.Ask(W, (on ? L.T("¿Activar en todos los perfiles?\n") : L.T("¿Desactivar en todos los perfiles?\n")) + Names(list))) return;
-        await Work(on ? L.T("Activando mods...") : L.T("Desactivando mods..."), () => { foreach (Profile p in lib.Profiles) foreach (ModEntry x in list) p.Set(x.Folder, on); });
-        Reload();
-    }
-
     static string Names(List<ModEntry> l) { return string.Join("\n", l.Take(12).Select(x => "- " + x.Title)) + (l.Count > 12 ? "\n... +" + (l.Count - 12) : ""); }
 
+    // Copia los mods (con su configuración) a otro perfil.
     async void CopyMods(Profile from, Profile to, List<ModEntry> list)
     {
-        List<ModEntry> over = list.Where(x => to.Has(x.Folder)).ToList();
-        if (over.Count > 0 && !Ui.Ask(W, L.T("Se reemplazará su configuración en el perfil ") + "\"" + to.Name + "\":\n" + Names(over) + L.T("\n\n¿Continuar?"))) return;
-        if (!await Work(L.T("Copiando mods..."), () =>
+        List<ModEntry> over = list.Where(x => to.Mods.Any(y => y.Parts.Any(a => x.Parts.Any(b => a.Id.Equals(b.Id, StringComparison.OrdinalIgnoreCase))))).ToList();
+        if (over.Count > 0 && !Ui.Ask(W, "\"" + to.Name + L.T("\" ya tiene estos mods; se reemplazarán con su configuración:\n") + Names(over) + L.T("\n\n¿Continuar?"))) return;
+        int n = 0;
+        bool ok = await Work(L.T("Copiando mods..."), () =>
         {
             foreach (ModEntry x in list)
             {
-                bool on = !to.Has(x.Folder) || to.IsOn(x.Folder);
-                to.Remove(x.Folder);
-                to.Replace(x.Folder, from.ModDir(x.Folder));
-                to.Set(x.Folder, on);
+                W.Dispatcher.BeginInvoke(new Action(() => busyText.Text = L.T("Copiando mods...") + " " + (++n) + "/" + list.Count));
+                to.CopyFrom(from, x, true);
             }
-        })) { Reload(); return; }
+        });
         Reload();
-        status.Text = L.T("Copiado a ") + to.Name + ".";
+        if (ok) status.Text = N(L.T("Mods copiados"), list.Count) + ": " + to.Name + ".";
+    }
+
+    async void CopyToNew(Profile from, List<ModEntry> list)
+    {
+        string name = Ui.Prompt(W, L.T("Nuevo perfil"), L.T("Nombre del perfil:"), "", null) as string;
+        if (name == null) return;
+        Profile to = null;
+        if (await Work(L.T("Creando perfil..."), () => to = lib.Create(name))) CopyMods(from, to, list);
     }
 
     void EditConfig(Profile p, ModEntry m)
@@ -162,12 +161,6 @@ partial class LauncherUi
         if (await Work(L.T("Restableciendo..."), () => { foreach (ModEntry x in list) p.ResetConfig(x.Folder); })) status.Text = L.T("Configuración restablecida.");
     }
 
-    async void Reinstall(Profile p, List<ModEntry> list)
-    {
-        if (await Work(L.T("Reinstalando..."), () => { foreach (ModEntry x in list) p.Refresh(x.Folder); })) status.Text = L.T("Reinstalado. Se conserva su configuración.");
-        Reload();
-    }
-
     void ModInfo(Profile p, ModEntry m)
     {
         ModEntry mine = p.ModDir(m.Folder) == null ? m : ModEntry.Read(p.ModDir(m.Folder)) ?? m;
@@ -179,21 +172,99 @@ partial class LauncherUi
             + L.T("\nPerfiles que lo usan: ") + string.Join(", ", lib.Profiles.Where(x => x.IsOn(m.Folder)).Select(x => x.Name).DefaultIfEmpty("-")), m.Title, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    async void RemoveHere(Profile p, List<ModEntry> list)
+    async void RemoveHere()
     {
-        if (!Ui.Ask(W, L.T("¿Quitar de este perfil? Se borra su configuración aquí; sigue en la biblioteca.\n") + Names(list))) return;
+        Profile p = Cur;
+        List<ModEntry> list = SelMods;
+        if (list.Count == 0) throw new UserException(L.T("Selecciona primero un mod de la lista."));
+        if (!Ui.Ask(W, L.T("¿Quitar de este perfil? También se borra su configuración aquí; los demás perfiles no cambian.\n") + Names(list))) return;
         await Work(L.T("Quitando mod..."), () => { foreach (ModEntry x in list) p.Remove(x.Folder); });
         Reload();
     }
 
-    async void RemoveMods()
+    // ---- arrastrar mods o partidas a otro perfil ----
+
+    const string DragMods = "LauncherMods", DragSaves = "LauncherPartidas";
+
+    static ListBoxItem ItemAt(object source)
     {
-        List<ModEntry> list = SelMods;
-        if (list.Count == 0) throw new UserException(L.T("Selecciona primero un mod de la lista."));
-        if (!Ui.Ask(W, L.T("¿Eliminar de la biblioteca y de todos los perfiles? También se borra su configuración.\n") + Names(list))) return;
-        await Work(L.T("Quitando mod..."), () => { foreach (ModEntry x in list) lib.RemoveMod(x); });
-        Reload();
+        DependencyObject o = source as DependencyObject;
+        while (o != null && !(o is ListBoxItem))
+        {
+            if (o is System.Windows.Controls.Primitives.ButtonBase || o is System.Windows.Controls.Primitives.ScrollBar) return null; // casillas, botones y barras no arrastran
+            o = o is Visual ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o);
+        }
+        return o as ListBoxItem;
     }
+
+    void Draggable(ListBox list, string format, Func<object> data)
+    {
+        Point start = new Point();
+        ListBoxItem down = null;
+        bool collapse = false;
+        list.PreviewMouseLeftButtonDown += (s, e) =>
+        {
+            down = ItemAt(e.OriginalSource);
+            start = e.GetPosition(list);
+            // al pulsar sobre uno de varios seleccionados no se pierde la selección: puede empezar un arrastre
+            collapse = down != null && down.IsSelected && list.SelectedItems.Count > 1 && Keyboard.Modifiers == ModifierKeys.None;
+            if (collapse) { down.Focus(); e.Handled = true; }
+        };
+        list.PreviewMouseLeftButtonUp += (s, e) =>
+        {
+            if (collapse && down != null) { list.SelectedItems.Clear(); down.IsSelected = true; }
+            down = null;
+            collapse = false;
+        };
+        list.PreviewMouseMove += (s, e) =>
+        {
+            if (down == null || e.LeftButton != MouseButtonState.Pressed || working) return;
+            Vector d = e.GetPosition(list) - start;
+            if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            if (!down.IsSelected) { list.SelectedItems.Clear(); down.IsSelected = true; }
+            down = null;
+            collapse = false;
+            DragDrop.DoDragDrop(list, new DataObject(format, data()), DragDropEffects.Copy);
+        };
+    }
+
+    void DropTarget()
+    {
+        profiles.AllowDrop = true;
+        ListBoxItem lit = null;
+        Action off = () => { if (lit != null) { lit.ClearValue(Control.OpacityProperty); lit = null; } };
+        Func<DragEventArgs, Profile> target = e => { ListBoxItem i = ItemAt(e.OriginalSource); return i == null ? null : i.Tag as Profile; };
+        profiles.DragOver += (s, e) =>
+        {
+            off();
+            e.Handled = true;
+            Profile p = target(e);
+            bool inner = e.Data.GetDataPresent(DragMods) || e.Data.GetDataPresent(DragSaves);
+            bool ok = !working && p != null && (inner ? p != Cur : e.Data.GetDataPresent(DataFormats.FileDrop));
+            e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+            if (ok) { lit = ItemAt(e.OriginalSource); lit.Opacity = 0.6; }
+        };
+        profiles.DragLeave += delegate { off(); };
+        profiles.Drop += (s, e) =>
+        {
+            off();
+            e.Handled = true;
+            Profile p = target(e), from = Cur;
+            if (working || p == null) return;
+            List<ModEntry> m = e.Data.GetData(DragMods) as List<ModEntry>;
+            List<SaveInfo> v = e.Data.GetData(DragSaves) as List<SaveInfo>;
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            // después de que termine el arrastre: los diálogos no deben abrirse dentro de él
+            W.Dispatcher.BeginInvoke(new Action(() => Try(() =>
+            {
+                if (m != null) { if (p != from) CopyMods(from, p, m); }
+                else if (v != null) { if (p != from) SendSaves(v, p, false); }
+                else if (files != null) DropFiles(p, files);
+            })));
+        };
+    }
+
+    async void DropFiles(Profile p, string[] files) { await AddTo(p, files); }
 
     // ---- partidas ----
 
@@ -290,11 +361,20 @@ partial class LauncherUi
 
     // ---- perfiles ----
 
+    async void Use(Profile p)
+    {
+        bool ok = await Work(L.T("Cambiando de perfil..."), () => lib.Activate(p));
+        Reload();
+        if (ok) status.Text = L.T("En uso: ") + p.Name + ". " + lib.ActiveMods;
+    }
+
     void ProfileMenu(ItemCollection m)
     {
         Profile p = Cur;
         Add(m, L.T("Jugar"), Play);
         if (p == null) { Add(m, L.T("Abrir carpeta de partidas"), () => Open(Library.VanillaSaves)); return; }
+        Sep(m);
+        Add(m, L.T("Usar este perfil"), () => Use(p), !p.IsActive);
         Sep(m);
         Add(m, L.T("Renombrar"), Rename);
         Add(m, L.T("Duplicar"), Duplicate);
