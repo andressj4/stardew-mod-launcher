@@ -20,6 +20,10 @@ How to use it: [GUIDE.txt](GUIDE.txt).
 
 The `.exe` is not signed: Windows may ask for "More info" > "Run anyway".
 
+## License
+
+[MIT](LICENSE). It covers this project's code; included third-party components keep their own licenses ([NOTICE.md](NOTICE.md)).
+
 ## Notices
 
 Fan project, not affiliated with ConcernedApe, Nexus Mods or Valve. Mods belong to their authors and are not included here. Third-party components: [NOTICE.md](NOTICE.md).

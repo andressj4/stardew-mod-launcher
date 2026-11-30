@@ -20,6 +20,10 @@ Windows 10 u 11 de 64 bits y Stardew Valley 1.6.15 o superior de Steam. La venta
 
 El `.exe` no está firmado: Windows puede pedir «Más información» > «Ejecutar de todas formas».
 
+## Licencia
+
+[MIT](LICENSE). Cubre el código de este proyecto; los componentes de terceros incluidos conservan las suyas ([NOTICE.md](NOTICE.md)).
+
 ## Avisos
 
 Proyecto de aficionado, sin relación con ConcernedApe, Nexus Mods ni Valve. Los mods son de sus autores y no se incluyen aquí. Componentes de terceros: [NOTICE.md](NOTICE.md).
