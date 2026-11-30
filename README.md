@@ -20,10 +20,6 @@ How to use it: [GUIDE.txt](GUIDE.txt).
 
 The `.exe` is not signed: Windows may ask for "More info" > "Run anyway".
 
-## Building
-
-`build.ps1` (PowerShell 7, a .NET SDK, Visual Studio for the WebView2 components, and Stardew Valley with SMAPI installed). `release.ps1` publishes a version. Code comments and interface strings are in Spanish; the English text is in `src/Lang.cs`.
-
 ## Notices
 
 Fan project, not affiliated with ConcernedApe, Nexus Mods or Valve. Mods belong to their authors and are not included here. Third-party components: [NOTICE.md](NOTICE.md).
