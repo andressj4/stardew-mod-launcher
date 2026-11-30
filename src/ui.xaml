@@ -157,6 +157,16 @@
               </Border>
               <Border Background="White" CornerRadius="8" BorderBrush="#E8DFC8" BorderThickness="1" Padding="16,12" Margin="0,0,0,10">
                 <StackPanel>
+                  <TextBlock Text="Mods y perfiles" FontSize="16" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="StoreText" TextWrapping="Wrap" Foreground="#6A6250" Margin="0,3,0,9"/>
+                  <WrapPanel>
+                    <Button x:Name="StoreBtn" Content="Cambiar carpeta..." Margin="0,0,8,0"/>
+                    <Button x:Name="StoreOpenBtn" Content="Abrir carpeta"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+              <Border Background="White" CornerRadius="8" BorderBrush="#E8DFC8" BorderThickness="1" Padding="16,12" Margin="0,0,0,10">
+                <StackPanel>
                   <TextBlock Text="Launcher" FontSize="16" FontWeight="SemiBold"/>
                   <TextBlock x:Name="VersionText" TextWrapping="Wrap" Foreground="#6A6250" Margin="0,3,0,9"/>
                   <WrapPanel><Button x:Name="UpdateCheckBtn" Content="Buscar versión nueva"/></WrapPanel>

@@ -30,6 +30,8 @@ static class Fs
     static readonly HashSet<string> Static = new HashSet<string>(
         new[] { ".png", ".ogg", ".wav", ".dll", ".pdb", ".tmx", ".tbin", ".tsx", ".xnb" }, StringComparer.OrdinalIgnoreCase);
 
+    public static bool Link(string existing, string newFile) { return Static.Contains(Path.GetExtension(existing)) && CreateHardLink(newFile, existing, IntPtr.Zero); }
+
     public static string Long(string p)
     {
         return Regex.IsMatch(p, @"^[A-Za-z]:\\") ? @"\\?\" + p : p;
@@ -356,16 +358,17 @@ partial class Library
     public const string BridgeId = "LauncherMods.PerfilPartidas", BridgeFolder = "_PerfilPartidas";
 
     public string Game; // null si aún no se ha encontrado
-    public readonly string Root;
+    public readonly string Base; // junto al exe: ajustes
+    public string Root;          // biblioteca y perfiles; la misma que Base salvo que se haya movido
     Dictionary<string, string> settings = new Dictionary<string, string>();
     public List<ModEntry> Mods = new List<ModEntry>();
     public List<Profile> Profiles = new List<Profile>();
 
-    // root: carpeta de datos, junto al exe
-    public Library(string root, string game)
+    public Library(string dir, string game)
     {
-        Root = root;
-        settings = Fs.ReadInfo(Path.Combine(root, "launcher.txt"));
+        Base = dir;
+        settings = Fs.ReadInfo(Path.Combine(dir, "launcher.txt"));
+        Root = Fs.Get(settings, "carpeta") != "" ? Fs.Get(settings, "carpeta") : dir;
         string saved = Fs.Get(settings, "juego");
         Game = game ?? (SteamLocator.IsGameDir(saved) ? saved : SteamLocator.Find(null));
     }
@@ -374,7 +377,7 @@ partial class Library
     public void Setting(string k, string v)
     {
         settings[k] = v;
-        File.WriteAllLines(Path.Combine(Root, "launcher.txt"), settings.Select(x => x.Key + "=" + x.Value).ToArray(), Encoding.UTF8);
+        File.WriteAllLines(Path.Combine(Base, "launcher.txt"), settings.Select(x => x.Key + "=" + x.Value).ToArray(), Encoding.UTF8);
     }
 
     // fuera de la carpeta Saves normal: Steam Cloud no las toca y no se mezclan

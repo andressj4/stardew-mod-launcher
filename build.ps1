@@ -48,13 +48,14 @@ try {
         "/resource:$wv\$f,$f"
     }
 
-    & "$fw\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/out:$work\Launcher.exe" "/win32manifest:$src\app.manifest" `
+    & "$fw\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/out:$work\Launcher.exe" "/win32manifest:$src\app.manifest" "/win32icon:$src\icono.ico" "/resource:$src\icono.ico,icono.ico" `
         "/resource:$src\ui.xaml,ui.xaml" "/resource:$work\smapi.zip,smapi.zip" "/resource:$work\info.txt,info.txt" `
         "/resource:$work\PerfilPartidas.dll,PerfilPartidas.dll" "/resource:$src\PerfilPartidas.manifest.json,PerfilPartidas.json" @wvRes "/r:$wv\Microsoft.Web.WebView2.Core.dll" "/r:$wv\Microsoft.Web.WebView2.Wpf.dll" "/lib:$fw,$fw\WPF" `
         /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:UIAutomationTypes.dll /r:UIAutomationProvider.dll `
         /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
-        "$src\Lang.cs" "$src\SteamLocator.cs" "$src\Core.cs" "$src\Smapi.cs" "$src\Steam.cs" "$src\Package.cs" "$src\Code.cs" "$src\Nexus.cs" "$src\Browser.cs" "$src\Update.cs" "$src\App.cs" "$work\Version.cs"
+        "$src\Lang.cs" "$src\SteamLocator.cs" "$src\Core.cs" "$src\Smapi.cs" "$src\Steam.cs" "$src\Package.cs" "$src\Store.cs" "$src\Code.cs" "$src\Nexus.cs" "$src\Browser.cs" "$src\Update.cs" "$src\App.cs" "$work\Version.cs"
     if ($LASTEXITCODE) { throw 'Falló la compilación' }
-    Copy-Item "$work\Launcher.exe" $out -Force
+    try { Copy-Item "$work\Launcher.exe" $out -Force }
+    catch { Move-Item $out "$out.viejo" -Force; Copy-Item "$work\Launcher.exe" $out } # está abierto: Windows deja renombrarlo
     "Creado: $Out $Version ($([math]::Round((Get-Item $out).Length/1MB,1)) MB)"
 } finally { Remove-Item $work -Recurse -Force -ErrorAction Ignore }

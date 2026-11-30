@@ -44,10 +44,12 @@ class BrowserWindow
     readonly Action<string, string> done; // archivo e id de Nexus de la página
     readonly Action<PageInfo> seen;
     bool ready, closed;
+    int active; // descargas en curso
     string pending;
     Task init;
 
     public bool Closed { get { return closed; } }
+    public bool Downloading { get { return active > 0; } }
 
     // ¿tiene este Windows el motor WebView2?
     public static bool Available()
@@ -77,7 +79,7 @@ class BrowserWindow
         w = new Window
         {
             Title = "Nexus Mods", Width = 1180, Height = 800, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = owner,
-            FontFamily = owner.FontFamily, FontSize = 14, Background = owner.Background
+            FontFamily = owner.FontFamily, FontSize = 14, Background = owner.Background, Icon = owner.Icon
         };
         DockPanel root = new DockPanel(), top = new DockPanel { Margin = new Thickness(8) };
         StackPanel nav = new StackPanel { Orientation = Orientation.Horizontal };
@@ -251,6 +253,7 @@ class BrowserWindow
         string title = Archive.CleanName(Path.GetFileNameWithoutExtension(name));
         bar.Visibility = Visibility.Visible;
         bar.IsIndeterminate = true;
+        active++;
         Say(L.T("Descargando ") + title + "...");
         op.BytesReceivedChanged += (s, a) =>
         {
@@ -262,6 +265,7 @@ class BrowserWindow
         {
             if (op.State == CoreWebView2DownloadState.InProgress) return;
             bar.Visibility = Visibility.Collapsed;
+            active--;
             if (op.State == CoreWebView2DownloadState.Completed) { Say(L.T("Instalando ") + title + "..."); done(file, nexus); }
             else Say(L.T("La descarga de ") + title + L.T(" se interrumpió. Vuelve a intentarlo."));
         };
