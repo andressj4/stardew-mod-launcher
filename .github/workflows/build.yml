@@ -64,12 +64,12 @@ jobs:
       - name: Smoke test
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = "$PWD/out/Launcher-Stardew.exe"; $data = "$PWD/t"
+          $exe = Join-Path $PWD out Launcher-Stardew.exe; $data = Join-Path $PWD t
           $v = (Get-Content VERSION -Raw).Trim()
           if ((Get-Item $exe).VersionInfo.FileVersion -ne "$v.0") { throw 'Versión incorrecta en el exe' }
           function Run($cmd, $a, $b) {
             Remove-Item t.log -ErrorAction Ignore
-            $x = @("/cmd:$cmd", "/data:$data", "/log:$PWD\t.log"); if ($a) { $x += "/a:$a" }; if ($b) { $x += "/b:$b" }
+            $x = @("/cmd:$cmd", "/data:$data", "/log:$(Join-Path $PWD t.log)"); if ($a) { $x += "/a:$a" }; if ($b) { $x += "/b:$b" }
             $p = Start-Process $exe -ArgumentList $x -PassThru; $null = $p.Handle
             if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "$cmd no terminó" }
             $out = Get-Content t.log -Raw
@@ -78,7 +78,7 @@ jobs:
           }
           New-Item -ItemType Directory m/Uno | Out-Null
           '{"Name":"Uno","Author":"a","Version":"1.0.0","Description":"d","UniqueID":"a.uno"}' | Set-Content m/Uno/manifest.json
-          Run new P; Run add P "$PWD\m\Uno"; Run activate P
+          Run new P; Run add P (Join-Path $PWD m Uno); Run activate P
           if ((Run list) -notmatch 'P \| Uno 1\.0\.0') { throw 'El perfil no tiene el mod' }
           if (-not (Test-Path t/activo/Mods/Uno/manifest.json)) { throw 'El perfil no quedó activo' }
 
