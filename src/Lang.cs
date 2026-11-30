@@ -29,6 +29,9 @@ static class L
     static readonly Dictionary<string, string> English = new Dictionary<string, string>
     {
         { "Aceptar", "OK" },
+        { "Eliminar de todos los perfiles", "Delete from all profiles" },
+        { "¿Eliminar permanentemente de todos los perfiles, con su configuración?\n", "Permanently delete from all profiles, with their settings?\n" },
+        { "Eliminado de todos los perfiles.", "Deleted from all profiles." },
         { "Perfil recuperado", "Recovered profile" },
         { "No se pudo cambiar de perfil: algún archivo está en uso. Cierra las carpetas o programas que lo usen y vuelve a intentarlo.", "Could not switch profile: a file is in use. Close the folders or programs using it and try again." },
         { "en uso", "in use" },

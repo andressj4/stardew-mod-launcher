@@ -33,7 +33,7 @@ partial class Profile
 
     public void Rescan() { mods = null; }
 
-    static bool Same(ModEntry a, ModEntry b) { return a.Parts.Any(x => Has(b, x)); }
+    public static bool Same(ModEntry a, ModEntry b) { return a.Parts.Any(x => Has(b, x)); }
     static bool Has(ModEntry e, Manifest x) { return e.Parts.Any(y => y.Id.Equals(x.Id, StringComparison.OrdinalIgnoreCase)); }
 
     // Instala en este perfil los mods que haya bajo dir y los activa. Si ya estaban, conserva su configuración.
@@ -145,6 +145,17 @@ class ModSource { public ModEntry Mod; public Profile From; }
 partial class Library
 {
     public IEnumerable<ModEntry> AllMods { get { return Profiles.SelectMany(p => p.Mods); } }
+
+    // perfiles que tienen ese mod (por identificador, aunque la carpeta se llame distinto)
+    public List<Profile> ProfilesWith(ModEntry m) { return Profiles.Where(p => p.Mods.Any(x => Profile.Same(x, m))).ToList(); }
+
+    // Borra los mods, con su configuración, de todos los perfiles.
+    public void RemoveEverywhere(List<ModEntry> list)
+    {
+        NotPlaying();
+        foreach (Profile p in Profiles)
+            foreach (ModEntry x in p.Mods.Where(x => list.Any(m => Profile.Same(x, m))).ToList()) p.Remove(x.Folder);
+    }
 
     // Instala un archivo o carpeta en el perfil. Devuelve las carpetas añadidas.
     public List<string> Add(Profile p, string path, Action<string> log)

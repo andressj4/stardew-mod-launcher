@@ -110,6 +110,7 @@ partial class LauncherUi
         if (one != null) Add(m, L.T("Información"), () => ModInfo(p, one));
         Sep(m);
         Add(m, N(L.T("Quitar de este perfil"), sel.Count), RemoveHere);
+        Add(m, N(L.T("Eliminar de todos los perfiles"), sel.Count), RemoveEverywhere);
     }
 
     async void SetAll(List<ModEntry> list, bool on)
@@ -180,6 +181,17 @@ partial class LauncherUi
         if (!Ui.Ask(W, L.T("¿Quitar de este perfil? También se borra su configuración aquí; los demás perfiles no cambian.\n") + Names(list))) return;
         await Work(L.T("Quitando mod..."), () => { foreach (ModEntry x in list) p.Remove(x.Folder); });
         Reload();
+    }
+
+    async void RemoveEverywhere()
+    {
+        List<ModEntry> list = SelMods;
+        if (list.Count == 0) throw new UserException(L.T("Selecciona primero un mod de la lista."));
+        string detail = string.Join("\n", list.Take(12).Select(x => "- " + x.Title + " (" + string.Join(", ", lib.ProfilesWith(x).Select(p => p.Name)) + ")")) + (list.Count > 12 ? "\n... +" + (list.Count - 12) : "");
+        if (!Ui.Ask(W, L.T("¿Eliminar permanentemente de todos los perfiles, con su configuración?\n") + detail + L.T("\n\nNo se puede deshacer."))) return;
+        bool ok = await Work(L.T("Quitando mod..."), () => lib.RemoveEverywhere(list));
+        Reload();
+        if (ok) status.Text = L.T("Eliminado de todos los perfiles.");
     }
 
     // ---- arrastrar mods o partidas a otro perfil ----

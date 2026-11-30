@@ -1076,6 +1076,7 @@ static class Cli
             case "on": get(a).Set(b, true); break;
             case "off": get(a).Set(b, false); break;
             case "add": foreach (string f in lib.Add(get(a), b, log)) log("añadido " + f); break;
+            case "removeall": lib.RemoveEverywhere(get(a).Mods.Where(m => b.Split(',').Contains(m.Folder)).ToList()); break;
             case "removemod": get(a).Remove(b); break;
             case "copymod": get(b.Split('>')[1]).CopyFrom(get(a), get(a).Mods.First(m => m.Folder == b.Split('>')[0]), b.Split('>').Length > 2); break;
             case "bring": foreach (ModSource ms in lib.Missing(get(a)).Values.Where(x => x != null).ToList()) lib.Bring(get(a), ms); break;
