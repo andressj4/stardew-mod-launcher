@@ -4,7 +4,6 @@
 *.nuevo
 Launcher datos/
 registro-nexus.md
-# scripts de compilación y publicación, solo en local
-build.ps1
+# scripts solo en local
 release.ps1
 icono.ps1

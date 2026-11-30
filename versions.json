@@ -1,0 +1,18 @@
+{
+  "game": "1.6.15",
+  "smapi": {
+    "version": "4.5.2",
+    "url": "https://github.com/Pathoschild/SMAPI/releases/download/4.5.2/SMAPI-4.5.2-installer.zip",
+    "sha256": "dd01ddca7b566bfe0d3b3d2d03833496abc56c53da976241f2ab443f5484acc4"
+  },
+  "webview2": {
+    "version": "1.0.3967.48",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3967.48/microsoft.web.webview2.1.0.3967.48.nupkg",
+    "sha512": "50aQQCAY6Y78fcULLIsli750tq+VdLrJsdq7leYk5Zbbbi510kCjLBAG9EoZyEBAa7tlKpqnJ+5F7yuJXn3pfg=="
+  },
+  "netref": {
+    "version": "6.0.36",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.ref/6.0.36/microsoft.netcore.app.ref.6.0.36.nupkg",
+    "sha512": "qAcjjw2vDNJrTIw7R4UWLQuvslJbUpXxTrd1ckfDpWPqE0cEehOd9CvwizbD7HADjewzVv+LKvB5aOWYnpNmKA=="
+  }
+}

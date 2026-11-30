@@ -1,0 +1,116 @@
+# Compila el launcher en GitHub. Al subir una etiqueta vX.Y.Z (solo puede quien tiene permiso de escritura), publica la release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ($env:TAG -ne "v$v") { throw "La etiqueta $env:TAG no coincide con VERSION ($v)" }
+
+      - name: Dependencies (pinned and verified)
+        run: |
+          $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+          $v = Get-Content versions.json -Raw | ConvertFrom-Json
+          New-Item -ItemType Directory dl, deps | Out-Null
+          function Get-Pinned($name, $info) {
+            $f = Join-Path $PWD "dl/$name.zip"
+            Invoke-WebRequest $info.url -OutFile $f -MaximumRetryCount 3 -RetryIntervalSec 5
+            if ($info.sha256) { $ok = (Get-FileHash $f -Algorithm SHA256).Hash -eq $info.sha256 }
+            else { $ok = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash $f -Algorithm SHA512).Hash)) -ceq $info.sha512 }
+            if (-not $ok) { throw "Huella incorrecta: $name" }
+            Expand-Archive $f "dl/$name"
+            "$name $($info.version): verificado"
+          }
+          Get-Pinned smapi $v.smapi
+          Get-Pinned webview2 $v.webview2
+          Get-Pinned netref $v.netref
+
+          # SMAPI: los archivos de Windows van dentro de install.dat (un zip)
+          $dat = Get-ChildItem dl/smapi -Recurse -Filter install.dat | Where-Object { $_.Directory.Name -eq 'windows' }
+          if (@($dat).Count -ne 1) { throw 'No encuentro install.dat de Windows' }
+          Copy-Item $dat.FullName dl/smapi-win.zip
+          Expand-Archive dl/smapi-win.zip deps/smapi
+
+          New-Item -ItemType Directory deps/webview2, deps/ref | Out-Null
+          Copy-Item dl/webview2/lib/net462/Microsoft.Web.WebView2.Core.dll, dl/webview2/lib/net462/Microsoft.Web.WebView2.Wpf.dll, dl/webview2/runtimes/win-x64/native/WebView2Loader.dll deps/webview2
+          Copy-Item dl/netref/ref/net6.0/*.dll deps/ref
+
+      - name: Build
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          ./build.ps1 -Deps "$PWD/deps" -Out "$PWD/out/Launcher-Stardew.exe"
+
+      - name: Smoke test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$PWD/out/Launcher-Stardew.exe"; $data = "$PWD/t"
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ((Get-Item $exe).VersionInfo.FileVersion -ne "$v.0") { throw 'Versión incorrecta en el exe' }
+          function Run($cmd, $a, $b) {
+            Remove-Item t.log -ErrorAction Ignore
+            $x = @("/cmd:$cmd", "/data:$data", "/log:$PWD\t.log"); if ($a) { $x += "/a:$a" }; if ($b) { $x += "/b:$b" }
+            $p = Start-Process $exe -ArgumentList $x -PassThru; $null = $p.Handle
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "$cmd no terminó" }
+            $out = Get-Content t.log -Raw
+            if ($p.ExitCode -ne 0) { throw "$cmd falló: $out" }
+            $out
+          }
+          New-Item -ItemType Directory m/Uno | Out-Null
+          '{"Name":"Uno","Author":"a","Version":"1.0.0","Description":"d","UniqueID":"a.uno"}' | Set-Content m/Uno/manifest.json
+          Run new P; Run add P "$PWD\m\Uno"; Run activate P
+          if ((Run list) -notmatch 'P \| Uno 1\.0\.0') { throw 'El perfil no tiene el mod' }
+          if (-not (Test-Path t/activo/Mods/Uno/manifest.json)) { throw 'El perfil no quedó activo' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Launcher-Stardew
+          path: out/Launcher-Stardew.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Launcher-Stardew
+      - name: Attest provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: Launcher-Stardew.exe
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # las novedades son el mensaje de la etiqueta
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git for-each-ref --format='%(contents)' "refs/tags/$TAG" > notes.md
+          gh release create "$TAG" Launcher-Stardew.exe --verify-tag --title "Launcher ${TAG#v}" --notes-file notes.md
