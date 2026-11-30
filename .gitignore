@@ -7,3 +7,4 @@ registro-nexus.md
 # scripts de compilación y publicación, solo en local
 build.ps1
 release.ps1
+icono.ps1
