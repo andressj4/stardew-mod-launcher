@@ -1,0 +1,6 @@
+# binarios (van en las releases) y datos personales del launcher
+*.exe
+*.viejo
+*.nuevo
+Launcher datos/
+registro-nexus.md

@@ -1,0 +1,10 @@
+{
+  "Name": "Perfil de partidas",
+  "Author": "Launcher de mods",
+  "Version": "1.0.0",
+  "Description": "Guarda las partidas en la carpeta del perfil elegido en el launcher.",
+  "UniqueID": "LauncherMods.PerfilPartidas",
+  "EntryDll": "PerfilPartidas.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": []
+}

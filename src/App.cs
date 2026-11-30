@@ -1,0 +1,1010 @@
+// Ventanas del launcher y del instalador (WPF).
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using WF = System.Windows.Forms;
+
+static class Ui
+{
+    public static Window Load(string res)
+    {
+        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(res)) return (Window)XamlReader.Load(s);
+    }
+
+    public static T Find<T>(Window w, string name) where T : class { return (T)w.FindName(name); }
+
+    public static void Error(Window w, Exception ex)
+    {
+        Exception e = ex is AggregateException ? ex.InnerException : ex;
+        MessageBox.Show(w, Fs.Short(e.Message), w.Title, MessageBoxButton.OK, e is UserException ? MessageBoxImage.Warning : MessageBoxImage.Error);
+    }
+
+    public static bool Ask(Window w, string text)
+    {
+        return MessageBox.Show(w, text, w.Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+    }
+
+    public static TextBlock Text(string s, double size, Color color, bool bold)
+    {
+        return new TextBlock { Text = s, FontSize = size, Foreground = new SolidColorBrush(color), FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis, Padding = new Thickness(0, 0, 0, 2) };
+    }
+
+    // Diálogo con una caja de texto o una lista; devuelve null si se cancela.
+    public static object Prompt(Window owner, string title, string label, string initial, IEnumerable<object> items)
+    {
+        Window d = new Window
+        {
+            Title = title, Owner = owner, Width = 420, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = owner.FontFamily, FontSize = 14, Background = owner.Background
+        };
+        StackPanel p = new StackPanel { Margin = new Thickness(20) };
+        p.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap });
+        TextBox box = null; ListBox list = null;
+        if (items == null) { box = new TextBox { Text = initial, Padding = new Thickness(6, 5, 6, 5) }; box.SelectAll(); p.Children.Add(box); }
+        else { list = new ListBox { Height = 220, ItemsSource = items, SelectedIndex = 0 }; p.Children.Add(list); }
+        Button ok = new Button { Content = "Aceptar", IsDefault = true, Padding = new Thickness(20, 6, 20, 6), Margin = new Thickness(0, 0, 8, 0) };
+        Button no = new Button { Content = "Cancelar", IsCancel = true, Padding = new Thickness(16, 6, 16, 6) };
+        ok.Click += delegate { d.DialogResult = true; };
+        StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        row.Children.Add(ok); row.Children.Add(no);
+        p.Children.Add(row);
+        d.Content = p;
+        d.Loaded += delegate { if (box != null) box.Focus(); else list.Focus(); };
+        if (d.ShowDialog() != true) return null;
+        return box != null ? box.Text : list.SelectedItem;
+    }
+}
+
+class LauncherUi
+{
+    readonly Library lib;
+    public readonly Window W;
+    readonly ListBox profiles, mods, saves;
+    readonly TextBlock title, sub, vanilla, status, busyText, noSaves;
+    readonly TabControl tabs;
+    readonly TabItem modsTab, savesTab, vanillaTab, setupTab;
+    readonly TextBlock gameText, smapiText, steamText;
+    readonly Button smapiBtn, steamOn, steamOff, share;
+    readonly string steamOver;
+    readonly Border pendingBox;
+    readonly TextBlock pendingText;
+    readonly StackPanel pendingList;
+    readonly Button guide;
+    BrowserWindow browser;
+    Profile browserProfile; // perfil al que van las descargas del navegador
+    readonly Queue<KeyValuePair<string, string>> arrived = new Queue<KeyValuePair<string, string>>();
+    readonly bool fromSteam;
+    bool installing;
+    string guided; // perfil cuya descarga guiada está en marcha
+    readonly Border busy;
+    readonly Button play, dup, ren, del;
+    readonly Border offer;
+    readonly TextBlock offerText;
+    readonly List<string> offers = new List<string>(); // descargas detectadas, pendientes de respuesta
+    Dictionary<string, Nexus.Update> updates = new Dictionary<string, Nexus.Update>();
+    DownloadWatcher watcher;
+    bool loading, working;
+
+    Release release;
+    readonly string[] args;
+    readonly Border updateBox;
+    readonly TextBlock updateText, versionText;
+
+    public LauncherUi(Library lib, string steamOver, bool fromSteam, string[] args)
+    {
+        this.args = args;
+        this.fromSteam = fromSteam;
+        this.lib = lib;
+        this.steamOver = steamOver;
+        W = Ui.Load("ui.xaml");
+        profiles = Ui.Find<ListBox>(W, "ProfileList"); mods = Ui.Find<ListBox>(W, "ModList"); saves = Ui.Find<ListBox>(W, "SaveList");
+        title = Ui.Find<TextBlock>(W, "TitleText"); sub = Ui.Find<TextBlock>(W, "SubText"); vanilla = Ui.Find<TextBlock>(W, "VanillaText");
+        status = Ui.Find<TextBlock>(W, "Status"); busyText = Ui.Find<TextBlock>(W, "BusyText"); noSaves = Ui.Find<TextBlock>(W, "NoSaves");
+        tabs = Ui.Find<TabControl>(W, "Tabs"); busy = Ui.Find<Border>(W, "Busy");
+        play = Btn("PlayBtn", Play); dup = Btn("DupBtn", Duplicate); ren = Btn("RenBtn", Rename); del = Btn("DelBtn", Delete);
+        Btn("NewBtn", New); share = Btn("ShareBtn", () => { });
+        share.Click += delegate { share.ContextMenu.PlacementTarget = share; share.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; share.ContextMenu.IsOpen = true; };
+        Item("ShareCode", ShareCode); Item("ShareExe", Share); Btn("UseCodeBtn", UseCode);
+        pendingBox = Ui.Find<Border>(W, "PendingBox"); pendingText = Ui.Find<TextBlock>(W, "PendingText"); pendingList = Ui.Find<StackPanel>(W, "PendingList");
+        guide = Btn("GuideBtn", Guide); Btn("ForgetBtn", Forget);
+        modsTab = Ui.Find<TabItem>(W, "ModsTab"); savesTab = Ui.Find<TabItem>(W, "SavesTab"); vanillaTab = Ui.Find<TabItem>(W, "VanillaTab"); setupTab = Ui.Find<TabItem>(W, "SetupTab");
+        gameText = Ui.Find<TextBlock>(W, "GameText"); smapiText = Ui.Find<TextBlock>(W, "SmapiText"); steamText = Ui.Find<TextBlock>(W, "SteamText");
+        Btn("GameBtn", PickGame); smapiBtn = Btn("SmapiBtn", InstallSmapi); Btn("SmapiWebBtn", () => Nexus.Open("https://smapi.io"));
+        steamOn = Btn("SteamOnBtn", () => ConfigureSteam(true)); steamOff = Btn("SteamOffBtn", () => ConfigureSteam(false)); Btn("SteamCopyBtn", CopyParam);
+        tabs.SelectionChanged += (s, e) => { if (e.Source == tabs && setupTab.IsSelected) ShowSetup(); };
+        Item("GameModsItem", GameMods);
+        Btn("AddZipBtn", AddZip); Btn("NexusBtn", BrowseNexus); Btn("UpdatesBtn", CheckUpdates);
+        offer = Ui.Find<Border>(W, "Offer"); offerText = Ui.Find<TextBlock>(W, "OfferText");
+        Btn("OfferYes", AcceptOffer); Btn("OfferNo", () => { offers.RemoveAt(0); ShowOffer(); });
+        Button more = Btn("MoreBtn", () => { });
+        more.Click += delegate { more.ContextMenu.PlacementTarget = more; more.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; more.ContextMenu.IsOpen = true; };
+        Item("PageItem", OpenPage); Item("SetPageItem", SetPage); Item("RemoveBtn", RemoveMod); Item("AddDirBtn", AddDir); Item("ExportBtn", Export); Item("OpenModsBtn", () => Open(Cur.ModsDir));
+        Btn("OpenSavesBtn", () => Open(Cur.SavesDir)); Btn("BackupsBtn", () => Open(Cur.BackupsDir));
+        Btn("ImportBtn", Import);
+        updateBox = Ui.Find<Border>(W, "UpdateBox"); updateText = Ui.Find<TextBlock>(W, "UpdateText"); versionText = Ui.Find<TextBlock>(W, "VersionText");
+        Btn("UpdateNo", () => updateBox.Visibility = Visibility.Collapsed); Btn("UpdateYes", InstallUpdate); Btn("UpdateNotes", () => Nexus.Open(release.Page));
+        Btn("UpdateCheckBtn", () => CheckLauncher(true)).IsEnabled = Updater.Repo != "";
+        versionText.Text = "Versión " + Updater.Current + "." + (Updater.Repo != "" ? " Al abrirse comprueba si hay una nueva en github.com/" + Updater.Repo + "." : "");
+        vanilla.Text = "Abre Stardew Valley original, sin SMAPI ni mods, con tus partidas de siempre.\n\nLas partidas de los perfiles con mods se guardan aparte, así que no aparecen aquí ni se mezclan.";
+        profiles.SelectionChanged += delegate { if (!loading) ShowProfile(); };
+        W.DragOver += (s, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && !working ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        W.Drop += (s, e) => { string[] f = e.Data.GetData(DataFormats.FileDrop) as string[]; if (f != null && !working) AddPaths(f); };
+        W.Closing += (s, e) => { if (working) e.Cancel = true; };
+        try
+        {
+            string dl = DownloadWatcher.Folder();
+            if (dl != null && Directory.Exists(dl))
+                watcher = new DownloadWatcher(dl, f => W.Dispatcher.BeginInvoke(new Action(() => Downloaded(f))));
+        }
+        catch { } // sin vigilancia se puede añadir el archivo a mano
+        W.Closed += delegate { if (watcher != null) watcher.Dispose(); };
+        ShowProfiles(lib.Setting("perfil"));
+        ShowSetup();
+        W.Loaded += delegate { FirstRun(); CheckLauncher(false); };
+    }
+
+    // ---- arranque: perfil incluido, mods ya instalados, SMAPI ----
+
+    // ---- versión nueva del launcher ----
+
+    async void CheckLauncher(bool asked)
+    {
+        Release r = null;
+        Exception error = null;
+        try { r = await Task.Run(() => Updater.Check()); } catch (Exception ex) { error = ex; }
+        if (r != null)
+        {
+            release = r;
+            updateText.Text = "Hay una versión nueva del launcher: " + r.Version + " (tienes la " + Updater.Current + ").";
+            updateBox.Visibility = Visibility.Visible;
+        }
+        // al abrir no se molesta si no hay conexión
+        if (asked) status.Text = r != null ? "" : error != null ? "No se pudo comprobar: " + error.Message : "Tienes la última versión del launcher.";
+    }
+
+    async void InstallUpdate()
+    {
+        if (!await Work("Descargando versión " + release.Version + "...", () => Updater.Install(release, p => W.Dispatcher.BeginInvoke(new Action(() => busyText.Text = "Descargando versión " + release.Version + "... " + p + " %"))))) return;
+        Updater.Restart(args);
+        W.Close();
+    }
+
+    async void FirstRun()
+    {
+        try
+        {
+            PackageInfo pi = Package.Read(Package.Embedded());
+            string seen = lib.Setting("sellos");
+            if (pi != null && !seen.Split(',').Contains(pi.Stamp))
+            {
+                Profile old = lib.Profiles.FirstOrDefault(p => p.PackageId == pi.Id);
+                if (Ui.Ask(W, old == null
+                    ? "Este launcher trae el perfil \"" + pi.Name + "\" con " + pi.Mods + " mods.\n¿Instalarlo?"
+                    : "Este launcher trae una versión nueva del perfil \"" + old.Name + "\" (" + pi.Mods + " mods).\n¿Actualizarlo? Tus partidas no cambian."))
+                {
+                    Profile p = null;
+                    if (await Work("Instalando perfil...", () => { using (Stream z = Package.Embedded()) p = lib.ImportProfile(z, Progress, delegate { }); }))
+                    {
+                        lib.Setting("sellos", (seen + "," + pi.Stamp).Trim(','));
+                        ShowProfiles(p.Id);
+                    }
+                }
+                else if (lib.Profiles.Count > 0) lib.Setting("sellos", (seen + "," + pi.Stamp).Trim(',')); // no volver a preguntar
+            }
+            else if (pi == null && lib.Profiles.Count == 0 && lib.Setting("preguntado") == "")
+            {
+                int n = await Task.Run(() => lib.GameModCount());
+                lib.Setting("preguntado", "1");
+                if (n > 0 && Ui.Ask(W, "Tienes " + n + " mods en la carpeta del juego.\n¿Crear un perfil con ellos? Se copian; los originales no cambian.")) await BringGameMods();
+            }
+            if (Smapi.Installed(lib.Game) == null) { setupTab.IsSelected = true; ShowSetup(); }
+        }
+        catch (Exception ex) { Ui.Error(W, ex); }
+    }
+
+    void Progress(int p) { W.Dispatcher.BeginInvoke(new Action(() => busyText.Text = "Instalando perfil... " + p + " %")); }
+
+    async Task BringGameMods()
+    {
+        Profile p = null;
+        if (await Work("Copiando mods del juego...", () => p = lib.ImportGameMods("Mis mods", delegate { }))) ShowProfiles(p.Id);
+    }
+
+    async void GameMods()
+    {
+        if (lib.GameModCount() == 0) throw new UserException("No hay mods en la carpeta Mods del juego.");
+        await BringGameMods();
+    }
+
+    // ---- SMAPI y Steam ----
+
+    void ShowSetup()
+    {
+        Version v = Smapi.Installed(lib.Game);
+        bool game = SteamLocator.IsGameDir(lib.Game);
+        gameText.Text = game ? lib.Game : "No se encontró Stardew Valley en Steam. Elige la carpeta donde está \"Stardew Valley.exe\".";
+        smapiText.Text = !game ? "Primero hay que indicar dónde está el juego."
+            : v == null ? "No está instalado. Casi todos los mods lo necesitan. Se instalará la versión " + Smapi.Bundled + " (incluida en el launcher)."
+            : "Instalada la versión " + v + "." + (v < Smapi.Bundled ? " El launcher incluye la " + Smapi.Bundled + "." : "");
+        smapiBtn.IsEnabled = game && !(v != null && v > Smapi.Bundled);
+        smapiBtn.Content = v == null ? "Instalar SMAPI" : v < Smapi.Bundled ? "Actualizar SMAPI" : "Reinstalar";
+        setupTab.Header = game && v != null ? "SMAPI y Steam" : "⚠ SMAPI y Steam";
+        try
+        {
+            SteamConfig c = SteamConfig.Find(steamOver);
+            string o = c == null ? null : c.Options;
+            bool mine = o == lib.SteamParam;
+            steamText.Text = o == null ? "No se encontró la configuración de Steam. Usa \"Copiar parámetro\"."
+                : mine ? "Listo: al pulsar Jugar en Steam se abre este launcher."
+                : IsLauncher(o) ? "Steam abre un launcher en otra ubicación. Vuelve a configurarlo para usar este."
+                : (o == "" ? "Ahora Steam abre el juego original." : "Ahora Steam usa: " + o) + "\nAl configurarlo, Jugar en Steam abrirá este launcher. También puedes jugar siempre desde aquí.";
+            steamOn.IsEnabled = o != null && !mine;
+            steamOff.IsEnabled = o != null && (mine || IsLauncher(o));
+        }
+        catch (Exception ex) { steamText.Text = Fs.Short(ex.Message); steamOn.IsEnabled = steamOff.IsEnabled = false; }
+    }
+
+    static bool IsLauncher(string o) { return System.Text.RegularExpressions.Regex.IsMatch(o, "\\\\Launcher[^\\\\\"]*\\.exe\" %command%$", System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+
+    void PickGame()
+    {
+        using (WF.FolderBrowserDialog d = new WF.FolderBrowserDialog { Description = "Elige la carpeta de Stardew Valley (la que contiene \"Stardew Valley.exe\")", ShowNewFolderButton = false, SelectedPath = lib.Game ?? "" })
+        {
+            if (d.ShowDialog() != WF.DialogResult.OK) return;
+            if (!SteamLocator.IsGameDir(d.SelectedPath)) throw new UserException("Esa carpeta no contiene Stardew Valley.");
+            lib.Game = d.SelectedPath.TrimEnd('\\');
+            lib.Setting("juego", lib.Game);
+            ShowSetup();
+        }
+    }
+
+    async void InstallSmapi()
+    {
+        if (await Work("Instalando SMAPI...", () => new Smapi(lib.Game).InstallElevating())) status.Text = "SMAPI " + Smapi.Installed(lib.Game) + " instalado.";
+        ShowSetup();
+    }
+
+    void CopyParam()
+    {
+        Clipboard.SetText(lib.SteamParam);
+        status.Text = "Copiado. Pégalo en Steam: Propiedades del juego > General > Parámetros de lanzamiento.";
+    }
+
+    async void ConfigureSteam(bool on)
+    {
+        SteamConfig c = SteamConfig.Find(steamOver);
+        if (c == null) throw new UserException("No se encontró la configuración de Steam.");
+        if (lib.Game != null && Library.IsRunning(lib.Game)) throw new UserException("Cierra Stardew Valley primero.");
+        string cur = c.Options, neu = on ? lib.SteamParam : lib.Setting("steam_anterior");
+        bool running = SteamConfig.Running && steamOver == null;
+        string msg = (on ? "Al pulsar Jugar en Steam se abrirá este launcher." : "Steam volverá a " + (neu == "" ? "abrir el juego original." : "usar:\n" + neu))
+            + (on && cur != "" && !IsLauncher(cur) ? "\n\nAhora Steam usa:\n" + cur + "\nSe guardará para poder restaurarlo." : "")
+            + (running ? "\n\nSteam se cerrará y se volverá a abrir. Termina antes las descargas y los juegos abiertos." : "");
+        if (!Ui.Ask(W, msg + "\n\n¿Continuar?")) return;
+        bool ok = await Work("Configurando Steam...", () =>
+        {
+            if (running) c.Shutdown();
+            try
+            {
+                cur = c.Options; // Steam pudo reescribirlo al cerrarse
+                if (on && !IsLauncher(cur)) lib.Setting("steam_anterior", cur);
+                c.Write(neu);
+            }
+            finally { if (running) c.Start(); }
+        });
+        ShowSetup();
+        if (ok) status.Text = on ? "Steam configurado." : "Steam restaurado.";
+    }
+
+    async void Share()
+    {
+        Profile p = Cur;
+        Microsoft.Win32.SaveFileDialog d = new Microsoft.Win32.SaveFileDialog { Filter = "Launcher (*.exe)|*.exe", FileName = Fs.SafeName("Launcher Stardew - " + p.Name) + ".exe", Title = "Crear launcher con este perfil" };
+        if (d.ShowDialog(W) != true) return;
+        if (await Work("Creando launcher para compartir...", () => lib.Share(p, d.FileName)))
+            status.Text = "Listo: " + Path.GetFileName(d.FileName) + ". Pásalo a tus amigos; al abrirlo les instala este perfil (sin tus partidas).";
+    }
+
+    Profile Cur { get { ListBoxItem i = profiles.SelectedItem as ListBoxItem; return i == null ? null : i.Tag as Profile; } }
+
+    Button Btn(string name, Action a)
+    {
+        Button b = Ui.Find<Button>(W, name);
+        b.Click += delegate { try { a(); } catch (Exception ex) { Ui.Error(W, ex); } };
+        return b;
+    }
+
+    void Item(string name, Action a)
+    {
+        Ui.Find<MenuItem>(W, name).Click += delegate { try { a(); } catch (Exception ex) { Ui.Error(W, ex); } };
+    }
+
+    // ---- Nexus Mods ----
+
+    // Página en el navegador integrado; si este Windows no tiene WebView2, en el navegador normal.
+    void Browse(string url)
+    {
+        browserProfile = Cur;
+        if (!BrowserWindow.Available())
+        {
+            Nexus.Open(url);
+            return;
+        }
+        if (browser == null || browser.Closed)
+            browser = new BrowserWindow(W, Path.Combine(lib.Root, "descargas"), fromSteam, (f, id) => W.Dispatcher.BeginInvoke(new Action(() => { arrived.Enqueue(new KeyValuePair<string, string>(f, id)); Arrived(); })), Saw);
+        browser.Go(url);
+    }
+
+    // nombre y versión leídos de la página abierta
+    void Saw(PageInfo i)
+    {
+        lib.SawPage(i);
+        if (Cur == null || !pendingBox.IsVisible) return;
+        ShowPending(Cur);
+        Pending next = guided == Cur.Id ? lib.PendingOf(Cur).FirstOrDefault(x => !x.Newer && x.Item.NexusId != "") : null;
+        if (next != null && next.Item.NexusId == i.Id) TellNext(next, lib.PendingOf(Cur).Count(x => !x.Newer && x.Item.NexusId != ""));
+    }
+
+    // Tras instalar: activa lo que el mod necesite y ya esté en la biblioteca; lo demás, ofrece descargarlo.
+    async Task Needs(Profile p)
+    {
+        Dictionary<string, ModEntry> miss = lib.Missing(p);
+        List<ModEntry> can = miss.Values.Where(m => m != null).Distinct().ToList();
+        List<string> cannot = miss.Where(x => x.Value == null).Select(x => x.Key).ToList();
+        if (can.Count > 0)
+        {
+            await Work("Activando mods necesarios...", () => { foreach (ModEntry m in can) p.Set(m.Folder, true); });
+            Reload();
+            Tell("También se activó lo que necesita: " + string.Join(", ", can.Select(m => m.Title)) + ".");
+        }
+        if (cannot.Count == 0) return;
+        List<Nexus.Update> info = new List<Nexus.Update>();
+        if (!await Work("Buscando lo que necesita...", () => info = lib.Lookup(cannot))) return;
+        Nexus.Update first = info.FirstOrDefault(x => !string.IsNullOrEmpty(x.NexusId));
+        string names = string.Join(", ", cannot.Select(id => info.Where(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(x.Name)).Select(x => x.Name).FirstOrDefault() ?? id));
+        if (first == null) { Tell("Para funcionar también necesita: " + names + "."); return; }
+        if (Ui.Ask(W, "Para funcionar también necesita: " + names + ".\n\n¿Descargar ahora " + (first.Name == "" ? first.Id : first.Name) + "?")) Browse(Nexus.Page(first.NexusId));
+    }
+
+    // mensaje en la ventana principal y en el navegador, si está abierto
+    void Tell(string s)
+    {
+        status.Text = s;
+        if (browser != null && !browser.Closed) browser.Say(s);
+    }
+
+    // instala, una a una, las descargas del navegador integrado
+    async void Arrived()
+    {
+        if (installing) return;
+        installing = true;
+        try
+        {
+            while (arrived.Count > 0)
+            {
+                while (working) await Task.Delay(200);
+                KeyValuePair<string, string> item = arrived.Dequeue();
+                string f = item.Key;
+                Profile p = browserProfile != null && lib.Profiles.Contains(browserProfile) ? browserProfile : null;
+                List<string> added = await AddTo(p, new[] { f }, item.Value);
+                if (added.Count > 0 && status.Text.StartsWith("Añadido")) Tell(status.Text + " Puedes seguir buscando.");
+                if (added.Count > 0 && p != null && guided == null) await Needs(p);
+                if (added.Count == 0) Tell("No se pudo instalar " + Path.GetFileName(f) + ": no parece un mod de SMAPI.");
+                try { File.Delete(f); } catch { }
+            }
+        }
+        finally { installing = false; }
+    }
+
+    void BrowseNexus()
+    {
+        Browse(Nexus.Home);
+        status.Text = "En la página del mod elige Files > Manual download.";
+    }
+
+    void OpenPage()
+    {
+        ListBoxItem i = mods.SelectedItem as ListBoxItem;
+        if (i == null) throw new UserException("Selecciona primero un mod de la lista.");
+        string url = Nexus.PageOf((ModEntry)i.Tag);
+        if (url == null) throw new UserException("Este mod no indica su página de Nexus. Puedes añadirla en Más > Indicar la página.");
+        Browse(url);
+    }
+
+    void SetPage()
+    {
+        ListBoxItem i = mods.SelectedItem as ListBoxItem;
+        if (i == null) throw new UserException("Selecciona primero un mod de la lista.");
+        ModEntry m = (ModEntry)i.Tag;
+        string s = Ui.Prompt(W, "Página de Nexus", "Dirección de \"" + m.Title + "\" en Nexus:", Nexus.PageOf(m) ?? "", null) as string;
+        if (s == null) return;
+        lib.SetPage(m, s);
+        status.Text = "Página guardada. Se usará al compartir el código.";
+    }
+
+    async void CheckUpdates()
+    {
+        Dictionary<string, Nexus.Update> u = null;
+        if (!await Work("Buscando actualizaciones...", () => u = lib.CheckUpdates())) return;
+        updates = u;
+        ShowProfile();
+        status.Text = u.Count == 0 ? "Todos los mods están al día." : "Hay " + u.Count + (u.Count == 1 ? " actualización" : " actualizaciones") + ". Pulsa el aviso del mod para abrir su página.";
+    }
+
+    // Si la descarga trae un mod que le falta a este perfil se añade sola; si no, se ofrece.
+    async void Downloaded(string f)
+    {
+        Profile p = Cur;
+        List<Pending> need = p == null ? new List<Pending>() : lib.PendingOf(p).Where(x => !x.Newer).ToList();
+        if (need.Count > 0)
+        {
+            List<Manifest> inside = await Task.Run(() => Archive.Manifests(f));
+            if (!working && Cur == p && Library.Covers(inside, Archive.NexusId(f), need)) { AddPaths(new[] { f }); return; }
+        }
+        if (!offers.Contains(f)) offers.Add(f);
+        ShowOffer();
+    }
+
+    // ---- códigos ----
+
+    async void ShareCode()
+    {
+        Profile p = Cur;
+        string code = null;
+        ShareNotes n = new ShareNotes();
+        ShareDraft d = null;
+        if (!await Work("Comprobando versiones...", () => d = lib.Draft(p))) return;
+        // las que smapi.io no conoce se miran en su página de Nexus
+        if (d.Unknown.Count > 0 && BrowserWindow.Available())
+        {
+            working = true;
+            busyText.Text = "Comprobando versiones en Nexus...";
+            busy.Visibility = Visibility.Visible;
+            try { await BrowserWindow.Peek(d.Unknown.Take(8).ToList(), fromSteam, lib.SawPage); }
+            finally { working = false; busy.Visibility = Visibility.Collapsed; }
+        }
+        if (!await Work("Creando código...", () => code = lib.MakeCode(p, d, n))) return;
+        Clipboard.SetText(code);
+        MessageBox.Show(W, "Código copiado:\n\n" + code + "\n\nPégalo en el chat con tus amigos; en su launcher: \"Usar un código\"."
+            + (d.Offline ? "\n\nSin conexión: no se pudieron comprobar todas las versiones." : "") + (n.Fixed.Count > 0 ? "\n\nVan con versión concreta (el resto, la última):\n" + string.Join("\n", n.Fixed) : "")
+            + (n.NoPage.Count > 0 ? "\n\nNo se conoce la página de estos mods; indícala en Más > Indicar la página, o pásales el archivo:\n" + string.Join("\n", n.NoPage) : ""), W.Title, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    async void UseCode()
+    {
+        string clip = "";
+        try { clip = Clipboard.GetText(); } catch { }
+        string s = Ui.Prompt(W, "Usar un código", "Pega el código del perfil:", ProfileCode.Looks(clip) ? clip.Trim() : "", null) as string;
+        if (s == null) return;
+        ProfileCode c = ProfileCode.Decode(s);
+        if (!await Work("Leyendo código...", () => lib.Describe(c))) return;
+        Profile old = lib.Profiles.FirstOrDefault(x => Library.SameId(x.PackageId, c.Id));
+        if (!Ui.Ask(W, (old == null ? "Perfil \"" + c.Name + "\" con " + c.Items.Count + " mods:" : "Se pondrá al día el perfil \"" + old.Name + "\" con estos " + c.Items.Count + " mods (los demás se desactivan; tus partidas no cambian):")
+            + "\n\n" + string.Join("\n", c.Items.Take(25).Select(i => "- " + i.Show + (i.Version != "" ? " " + i.Version : ""))) + (c.Items.Count > 25 ? "\n... y " + (c.Items.Count - 25) + " más" : "") + "\n\n¿Continuar?")) return;
+        Profile p = null;
+        if (!await Work("Preparando perfil...", () => p = lib.ApplyCode(c))) return;
+        ShowProfiles(p.Id);
+        modsTab.IsSelected = true;
+    }
+
+    void ShowPending(Profile p)
+    {
+        List<Pending> all = lib.PendingOf(p), need = all.Where(x => !x.Newer).ToList();
+        pendingBox.Visibility = all.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        pendingList.Children.Clear();
+        if (need.Count == 0 && guided == p.Id) guided = null;
+        bool can = need.Any(x => x.Item.NexusId != "");
+        guide.Visibility = can ? Visibility.Visible : Visibility.Collapsed;
+        guide.Content = guided == p.Id ? "Parar" : "Descargar todos";
+        pendingText.Text = need.Count > 0 ? (need.Count == 1 ? "Falta 1 mod de este perfil" : "Faltan " + need.Count + " mods de este perfil") : "Tienes versiones más nuevas que las del código";
+        foreach (Pending x in need.Concat(all.Where(y => y.Newer)))
+        {
+            string id = x.Item.NexusId;
+            DockPanel row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            if (!x.Newer && id != "")
+            {
+                Button b = new Button { Content = x.Have == null ? "Descargar" : "Actualizar", FontSize = 12.5, Padding = new Thickness(10, 3, 10, 3) };
+                System.Windows.Automation.AutomationProperties.SetName(b, "Descargar " + x.Item.Show);
+                b.Click += delegate { try { Browse(Nexus.Page(id)); } catch (Exception ex) { Ui.Error(W, ex); } };
+                DockPanel.SetDock(b, Dock.Right);
+                row.Children.Add(b);
+            }
+            string note = x.Newer ? " (tienes " + x.Have + "; el código pide " + x.Item.Want + ")"
+                : (x.Have != null ? " (tienes " + x.Have + ")" : "") + (id == "" ? " — no está en Nexus: pide el archivo a quien te pasó el código" : "");
+            TextBlock t = Ui.Text(x.Item.Show + (x.Newer ? "" : x.Item.Version != "" ? " " + x.Item.Version : x.Item.Latest != "" ? " (última: " + x.Item.Latest + ")" : "") + note, 13, Color.FromRgb(0x2E, 0x2A, 0x22), false);
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.ToolTip = t.Text;
+            row.Children.Add(t);
+            pendingList.Children.Add(row);
+        }
+    }
+
+    void Guide()
+    {
+        Profile p = Cur;
+        if (guided == p.Id) { guided = null; ShowPending(p); status.Text = ""; return; }
+        guided = p.Id;
+        ShowPending(p);
+        OpenNext();
+    }
+
+    // abre la página del siguiente que falta; al llegar la descarga se añade y se pasa al próximo
+    void OpenNext()
+    {
+        Profile p = Cur;
+        if (p == null || guided != p.Id) return;
+        List<Pending> need = lib.PendingOf(p).Where(x => !x.Newer && x.Item.NexusId != "").ToList();
+        if (need.Count == 0) { guided = null; ShowPending(p); Tell("Ya tienes todos los mods del perfil que están en Nexus."); return; }
+        Browse(Nexus.Page(need[0].Item.NexusId));
+        TellNext(need[0], need.Count);
+    }
+
+    void TellNext(Pending x, int left)
+    {
+        Tell(x.Item.Show + " (quedan " + left + "): pulsa Manual download en la versión " + (x.Item.Version != "" ? x.Item.Version : "más reciente") + ". Se instalará y pasará al siguiente.");
+    }
+
+    void Forget()
+    {
+        Profile p = Cur;
+        if (!Ui.Ask(W, "¿Dejar de avisar de los mods que faltan en este perfil?")) return;
+        lib.ForgetList(p);
+        guided = null;
+        ShowPending(p);
+    }
+
+    void ShowOffer()
+    {
+        offers.RemoveAll(f => !File.Exists(f));
+        offer.Visibility = offers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (offers.Count > 0) offerText.Text = "Descargado: " + Archive.CleanName(Path.GetFileNameWithoutExtension(offers[0])) + (offers.Count > 1 ? "  (y " + (offers.Count - 1) + " más)" : "");
+    }
+
+    void AcceptOffer()
+    {
+        if (working || offers.Count == 0) return;
+        string f = offers[0];
+        offers.RemoveAt(0);
+        ShowOffer();
+        AddPaths(new[] { f });
+    }
+
+    static void Open(string dir) { Directory.CreateDirectory(dir); Process.Start("explorer.exe", "\"" + dir + "\""); }
+
+    // Ejecuta un trabajo largo sin congelar la ventana.
+    async Task<bool> Work(string text, Action a)
+    {
+        working = true;
+        busyText.Text = text;
+        busy.Visibility = Visibility.Visible;
+        Exception error = null;
+        try { await Task.Run(a); } catch (Exception ex) { error = ex; }
+        working = false;
+        busy.Visibility = Visibility.Collapsed;
+        if (error != null) Ui.Error(W, error);
+        return error == null;
+    }
+
+    void ShowProfiles(string select, bool keepRight = false)
+    {
+        loading = true;
+        profiles.Items.Clear();
+        Action<string, string, Profile> add = (name, info, p) =>
+        {
+            StackPanel s = new StackPanel();
+            s.Children.Add(Ui.Text(name, 15, Colors.White, true));
+            s.Children.Add(Ui.Text(info, 12, Color.FromRgb(0xD5, 0xE5, 0xDB), false));
+            ListBoxItem i = new ListBoxItem { Content = s, Tag = p };
+            profiles.Items.Add(i);
+            if (p != null && p.Id == select) profiles.SelectedItem = i;
+        };
+        foreach (Profile p in lib.Profiles)
+        {
+            int n = lib.Mods.Count(m => p.IsOn(m.Folder)), k = Profile.ListSaves(p.SavesDir).Count;
+            add(p.Name, n + (n == 1 ? " mod" : " mods") + " · " + k + (k == 1 ? " partida" : " partidas"), p);
+        }
+        add("Sin mods", "Juego original", null);
+        if (profiles.SelectedItem == null) profiles.SelectedIndex = select == "vanilla" ? profiles.Items.Count - 1 : 0;
+        loading = false;
+        if (!keepRight) ShowProfile();
+    }
+
+    void Reload() { ShowProfiles(Cur == null ? "vanilla" : Cur.Id); }
+
+    void ShowProfile()
+    {
+        Profile p = Cur;
+        dup.IsEnabled = ren.IsEnabled = del.IsEnabled = share.IsEnabled = p != null;
+        modsTab.Visibility = savesTab.Visibility = p != null ? Visibility.Visible : Visibility.Collapsed;
+        vanillaTab.Visibility = p == null ? Visibility.Visible : Visibility.Collapsed;
+        TabItem sel = tabs.SelectedItem as TabItem;
+        if (sel == null || sel.Visibility != Visibility.Visible) (p != null ? modsTab : vanillaTab).IsSelected = true;
+        title.Text = p == null ? "Sin mods" : p.Name;
+        sub.Text = p == null ? "Juego original" : "Marca los mods que usará este perfil. También puedes arrastrar aquí archivos .zip, .7z o .rar.";
+        status.Text = "";
+        if (p == null) return;
+
+        ShowPending(p);
+        mods.Items.Clear();
+        foreach (ModEntry m in lib.Mods)
+        {
+            ModEntry mod = m;
+            DockPanel row = new DockPanel();
+            CheckBox c = new CheckBox { IsChecked = p.IsOn(m.Folder), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+            System.Windows.Automation.AutomationProperties.SetName(c, m.Title);
+            // Checked/Unchecked y no Click: así también responde al teclado y a lectores de pantalla
+            RoutedEventHandler toggle = async delegate
+            {
+                bool on = c.IsChecked == true;
+                bool ok = await Work(on ? "Activando " + mod.Title + "..." : "Desactivando " + mod.Title + "...", () => p.Set(mod.Folder, on));
+                ShowProfiles(p.Id, ok); // si fue bien, no se rehace la lista para conservar el desplazamiento
+            };
+            c.Checked += toggle;
+            c.Unchecked += toggle;
+            DockPanel.SetDock(c, Dock.Left);
+            row.Children.Add(c);
+            StackPanel s = new StackPanel();
+            Nexus.Update up;
+            if (updates.TryGetValue(m.Folder, out up) && ModEntry.CompareVersions(up.Version, m.Version) != 0)
+            {
+                string url = up.Url;
+                Button b = new Button { Content = "Actualizar a " + up.Version, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4) };
+                b.Click += delegate { try { Browse(url); } catch (Exception ex) { Ui.Error(W, ex); } };
+                DockPanel.SetDock(b, Dock.Right);
+                row.Children.Add(b);
+            }
+            s.Children.Add(Ui.Text(m.Title + "  " + m.Version, 14.5, Color.FromRgb(0x2E, 0x2A, 0x22), true));
+            TextBlock d = Ui.Text((m.Author == "" ? "" : m.Author + " — ") + m.Description.Replace("\n", " "), 12.5, Color.FromRgb(0x6A, 0x62, 0x50), false);
+            d.ToolTip = m.Description;
+            s.Children.Add(d);
+            row.Children.Add(s);
+            mods.Items.Add(new ListBoxItem { Content = row, Tag = m });
+        }
+
+        saves.Items.Clear();
+        foreach (SaveInfo s in Profile.ListSaves(p.SavesDir))
+        {
+            StackPanel sp = new StackPanel();
+            sp.Children.Add(Ui.Text(s.Name, 14.5, Color.FromRgb(0x2E, 0x2A, 0x22), true));
+            sp.Children.Add(Ui.Text("Guardada el " + s.Date.ToString("g"), 12.5, Color.FromRgb(0x6A, 0x62, 0x50), false));
+            saves.Items.Add(new ListBoxItem { Content = sp, Tag = s });
+        }
+        noSaves.Visibility = saves.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    async void New()
+    {
+        string name = Ui.Prompt(W, "Nuevo perfil", "Nombre del perfil:", "", null) as string;
+        if (name == null) return;
+        Profile p = null;
+        // empieza vacío: se eligen los mods en la lista
+        if (await Work("Creando perfil...", () => p = lib.Create(name, new string[0]))) ShowProfiles(p.Id);
+    }
+
+    async void Duplicate()
+    {
+        Profile src = Cur;
+        string name = Ui.Prompt(W, "Duplicar perfil", "Nombre del nuevo perfil:", src.Name + " (copia)", null) as string;
+        if (name == null) return;
+        bool withSaves = Profile.ListSaves(src.SavesDir).Count > 0 && Ui.Ask(W, "¿Copiar también las partidas de \"" + src.Name + "\"?");
+        Profile p = null;
+        if (await Work("Duplicando perfil...", () => p = lib.Duplicate(src, name, withSaves))) ShowProfiles(p.Id);
+    }
+
+    void Rename()
+    {
+        string name = Ui.Prompt(W, "Renombrar perfil", "Nuevo nombre:", Cur.Name, null) as string;
+        if (name == null) return;
+        lib.Rename(Cur, name);
+        Reload();
+    }
+
+    async void Delete()
+    {
+        Profile p = Cur;
+        int n = Profile.ListSaves(p.SavesDir).Count;
+        if (!Ui.Ask(W, "¿Eliminar el perfil \"" + p.Name + "\"?" + (n > 0 ? "\n\nSus " + n + " partida(s) no se borran: se apartan en\n" + Path.Combine(Library.SavesRoot, "_eliminados") : ""))) return;
+        await Work("Eliminando perfil...", () => lib.Delete(p));
+        ShowProfiles(null);
+    }
+
+    void AddZip()
+    {
+        Microsoft.Win32.OpenFileDialog d = new Microsoft.Win32.OpenFileDialog { Filter = "Mods (*.zip, *.7z, *.rar)|*.zip;*.7z;*.rar", Multiselect = true, Title = "Elige el mod" };
+        if (d.ShowDialog(W) == true) AddPaths(d.FileNames);
+    }
+
+    void AddDir()
+    {
+        using (WF.FolderBrowserDialog d = new WF.FolderBrowserDialog { Description = "Elige la carpeta del mod (o una carpeta Mods completa)", ShowNewFolderButton = false })
+            if (d.ShowDialog() == WF.DialogResult.OK) AddPaths(new[] { d.SelectedPath });
+    }
+
+    async void AddPaths(string[] paths) { await AddTo(Cur, paths); }
+
+    // Añade archivos o carpetas a la biblioteca y los activa en el perfil. Devuelve lo añadido.
+    async Task<List<string>> AddTo(Profile p, string[] paths, string page = null)
+    {
+        List<string> added = new List<string>();
+        Profile imported = null;
+        await Work("Añadiendo mods...", () =>
+        {
+            foreach (string path in paths)
+            {
+                // un perfil exportado crea su propio perfil
+                if (File.Exists(path) && Package.ReadFile(path) != null)
+                    using (Stream z = File.OpenRead(path)) { imported = lib.ImportProfile(z, delegate { }, delegate { }); continue; }
+                List<string> now = lib.Add(path, delegate { });
+                added.AddRange(now);
+                lib.LearnPage(p, now, page ?? (File.Exists(path) ? Archive.NexusId(path) : null), File.Exists(path) ? Archive.NexusDate(path) : 0);
+            }
+            if (p != null) foreach (string f in added) p.Set(f, true);
+        });
+        if (imported != null) { ShowProfiles(imported.Id); status.Text = "Perfil importado: " + imported.Name + "."; return added; }
+        bool wasGuided = p != null && guided == p.Id; // al quedar completo, Reload lo apaga
+        Reload();
+        if (added.Count > 0) status.Text = "Añadido: " + string.Join(", ", added) + (p != null ? ". Activado en " + p.Name + "." : ".");
+        if (added.Count > 0 && wasGuided)
+        {
+            List<Pending> left = lib.PendingOf(p).Where(x => !x.Newer && x.Item.NexusId != "").ToList();
+            // si el mod recién añadido sigue pendiente (otra versión), no reabrir su página en bucle
+            if (left.Count > 0 && left[0].Have != null && lib.Mods.Any(m => added.Contains(m.Folder) && Nexus.IdOf(m) == left[0].Item.NexusId))
+            {
+                guided = null;
+                ShowPending(p);
+                Tell(left[0].Item.Show + ": descargaste la " + left[0].Have + " y el perfil pide la " + left[0].Item.Want + ". Elige esa versión en Files.");
+            }
+            else { guided = p.Id; OpenNext(); }
+        }
+        return added;
+    }
+
+    async void RemoveMod()
+    {
+        ListBoxItem i = mods.SelectedItem as ListBoxItem;
+        if (i == null) throw new UserException("Selecciona primero un mod de la lista.");
+        ModEntry m = (ModEntry)i.Tag;
+        if (!Ui.Ask(W, "¿Quitar \"" + m.Title + "\" de la biblioteca y de todos los perfiles?\nTambién se borra su configuración.")) return;
+        await Work("Quitando mod...", () => lib.RemoveMod(m));
+        Reload();
+    }
+
+    async void Export()
+    {
+        Profile p = Cur;
+        Microsoft.Win32.SaveFileDialog d = new Microsoft.Win32.SaveFileDialog { Filter = "Zip (*.zip)|*.zip", FileName = Fs.SafeName(p.Name) + ".zip" };
+        if (d.ShowDialog(W) != true) return;
+        if (await Work("Exportando perfil...", () => lib.Export(p, d.FileName))) status.Text = "Perfil exportado. Se importa con \"Añadir archivo\".";
+    }
+
+    void Import()
+    {
+        Profile p = Cur;
+        List<SaveItem> items = Profile.ListSaves(Library.VanillaSaves).Select(s => new SaveItem { Save = s, From = "Sin mods" }).ToList();
+        foreach (Profile o in lib.Profiles)
+            if (o != p) items.AddRange(Profile.ListSaves(o.SavesDir).Select(s => new SaveItem { Save = s, From = o.Name }));
+        if (items.Count == 0) throw new UserException("No hay partidas que copiar.");
+        SaveItem it = Ui.Prompt(W, "Copiar partida", "Se copia al perfil \"" + p.Name + "\"; la original no cambia.", null, items) as SaveItem;
+        if (it == null) return;
+        lib.ImportSave(p, it.Save);
+        Reload();
+        tabs.SelectedIndex = 1;
+    }
+
+    class SaveItem
+    {
+        public SaveInfo Save; public string From;
+        public override string ToString() { return Save.Name + "  (" + From + ", " + Save.Date.ToString("g") + ")"; }
+    }
+
+    async void Play()
+    {
+        Profile p = Cur;
+        if (!SteamLocator.IsGameDir(lib.Game) || (p != null && Smapi.Installed(lib.Game) == null))
+        {
+            setupTab.IsSelected = true;
+            ShowSetup();
+            status.Text = SteamLocator.IsGameDir(lib.Game) ? "Para jugar con mods, instala SMAPI primero." : "Indica dónde está Stardew Valley.";
+            return;
+        }
+        if (p != null)
+        {
+            Dictionary<string, ModEntry> miss = lib.Missing(p);
+            List<ModEntry> can = miss.Values.Where(m => m != null).Distinct().ToList();
+            List<string> cannot = miss.Where(x => x.Value == null).Select(x => x.Key).ToList();
+            if (can.Count > 0 && Ui.Ask(W, "Este perfil necesita además: " + string.Join(", ", can.Select(m => m.Title)) + ".\n¿Activarlos?"))
+            {
+                await Work("Activando mods necesarios...", () => { foreach (ModEntry m in can) p.Set(m.Folder, true); });
+                Reload();
+            }
+            if (cannot.Count > 0)
+            {
+                MessageBoxResult r = MessageBox.Show(W, "Faltan mods que no están en la biblioteca:\n" + string.Join("\n", cannot)
+                    + "\n\nSí: abrir sus páginas en Nexus para descargarlos.\nNo: jugar sin ellos (los mods que los necesitan no cargarán).", W.Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                if (r == MessageBoxResult.Cancel) return;
+                if (r == MessageBoxResult.Yes)
+                {
+                    List<Nexus.Update> info = null;
+                    if (!await Work("Buscando en Nexus...", () => info = lib.Lookup(cannot))) return;
+                    List<Nexus.Update> pages = info.Where(x => !string.IsNullOrEmpty(x.NexusId)).ToList();
+                    if (pages.Count > 0) Browse(Nexus.Page(pages[0].NexusId));
+                    Tell(pages.Count == 0 ? "No se encontró la página de esos mods; búscalos en Nexus por su nombre."
+                        : "Descarga " + (pages[0].Name == "" ? pages[0].Id : pages[0].Name) + " con Manual download y vuelve a pulsar Jugar" + (pages.Count > 1 ? " para el siguiente." : "."));
+                    return;
+                }
+            }
+        }
+        Process game = null;
+        if (!await Work("Abriendo el juego...", () => game = lib.Play(p))) return;
+        try { lib.Setting("perfil", p == null ? "vanilla" : p.Id); } catch { }
+        // la ventana se oculta mientras se juega (y así Steam sigue contando la sesión)
+        if (browser != null && !browser.Closed) browser.Close();
+        W.Hide();
+        await Task.Run(() => game.WaitForExit());
+        int code = 0;
+        try { code = game.ExitCode; } catch { }
+        // abierto por Steam: al salir del juego se cierra, para que Steam deje de contar la sesión
+        if (fromSteam && code != 3) { W.Close(); return; }
+        Reload();
+        W.Show();
+        W.Activate();
+        status.Text = code == 3 && p != null ? "El juego se cerró porque no se pudieron separar las partidas del perfil." : "";
+    }
+}
+
+static class Program
+{
+    static string Arg(string[] a, string name)
+    {
+        foreach (string s in a)
+            if (s.StartsWith("/" + name + ":", StringComparison.OrdinalIgnoreCase)) return s.Substring(name.Length + 2).Trim('"').TrimEnd('\\');
+        return null;
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        Embedded.Hook();
+        return Start(args);
+    }
+
+    // aparte de Main: aquí ya se pueden cargar los componentes incrustados
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static int Start(string[] args)
+    {
+        string dir = Arg(args, "dir"), steam = Arg(args, "steam"), logFile = Arg(args, "log"), cmd = Arg(args, "cmd");
+        if (Arg(args, "api") != null && Arg(args, "api").StartsWith("http://127.0.0.1:")) Updater.Api = Arg(args, "api");
+        if (Arg(args, "web") != null) Nexus.Base = Arg(args, "web");
+        string root = Arg(args, "data") ?? Path.Combine(Path.GetDirectoryName(Package.Self), "Launcher datos");
+        // modo sin ventana: /cmd:smapi lo usa el propio launcher al pedir permisos; el resto son pruebas
+        if (cmd != null)
+        {
+            Action<string> log = s => { if (logFile != null) File.AppendAllText(logFile, s + Environment.NewLine); };
+            try { return Cli.Run(cmd, root, dir, steam, Arg(args, "a"), Arg(args, "b"), log); }
+            catch (Exception ex) { log("ERROR " + (ex is UserException ? ex.Message : ex.ToString())); return 1; }
+        }
+
+        // Sin GPU: el overlay de Steam se engancha a cualquier ventana Direct3D, y en esta (que casi no redibuja)
+        // Mayús+Tab la dejaba bloqueada. Así solo se engancha al juego.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        bool fromSteam = args.Any(a => a.EndsWith("Stardew Valley.exe", StringComparison.OrdinalIgnoreCase));
+        Application app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        app.DispatcherUnhandledException += (s, e) =>
+        {
+            MessageBox.Show(Fs.Short(e.Exception.Message), "Launcher de mods", MessageBoxButton.OK, MessageBoxImage.Error);
+            e.Handled = true;
+        };
+        bool first;
+        using (Mutex m = new Mutex(true, "LauncherModsStardew", out first))
+        {
+            // recién actualizado: esperar a que se cierre el anterior
+            if (!first && args.Contains("/updated")) try { first = m.WaitOne(20000); } catch (AbandonedMutexException) { first = true; }
+            if (!first) { MessageBox.Show("El launcher ya está abierto.", "Launcher de mods"); return 0; }
+            Updater.CleanUp();
+            // abierto desde dentro de un zip: lo que se guarde ahí se perdería
+            if (System.Text.RegularExpressions.Regex.IsMatch(Package.Self, @"\\(Temp\d+_[^\\]*|Rar\$[^\\]*|7zO[^\\]*)\\"))
+            {
+                MessageBox.Show("Saca primero el launcher del archivo comprimido y ábrelo desde una carpeta normal.", "Launcher de mods");
+                return 1;
+            }
+            Library lib;
+            try
+            {
+                Directory.CreateDirectory(root);
+                lib = new Library(root, dir);
+                lib.Load();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                MessageBox.Show("No se puede escribir en esta carpeta:\n" + Path.GetDirectoryName(Package.Self) + "\n\nMueve el launcher a otra, por ejemplo Documentos.", "Launcher de mods");
+                return 1;
+            }
+            return app.Run(new LauncherUi(lib, steam, fromSteam, args).W);
+        }
+    }
+}
+
+// Órdenes sin ventana, usadas por las pruebas.
+static class Cli
+{
+    static async void CliPeek(ShareDraft d, Library lib, System.Windows.Threading.DispatcherFrame f)
+    {
+        System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+        await Task.Yield();
+        try { if (BrowserWindow.Available()) await BrowserWindow.Peek(d.Unknown, false, lib.SawPage); }
+        finally { f.Continue = false; }
+    }
+
+    public static int Run(string cmd, string root, string dir, string steam, string a, string b, Action<string> log)
+    {
+        if (cmd == "smapi") { new Smapi(dir).Install(); log("SMAPI " + Smapi.Installed(dir)); return 0; }
+        if (cmd == "update") { Release r = Updater.Check(); log(r == null ? "al día " + Updater.Current : "nueva " + r.Version + " " + r.Url); if (r != null && a == "install") { Updater.Install(r, delegate { }); log("instalada"); } return 0; }
+        if (cmd == "steamget" || cmd == "steamset")
+        {
+            SteamConfig c = SteamConfig.Find(steam);
+            if (cmd == "steamset") c.Write(a ?? "");
+            log(Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(c.File_))) + " -> " + c.Options);
+            return 0;
+        }
+        Directory.CreateDirectory(root);
+        Library lib = new Library(root, dir ?? (steam != null ? SteamLocator.Find(steam) : null));
+        log(cmd + " | juego: " + (lib.Game ?? "(no encontrado)"));
+        if (cmd == "detect") return lib.Game == null ? 2 : 0;
+        lib.Load();
+        Func<string, Profile> get = n => lib.Profiles.First(p => p.Name == n);
+        Func<string, ModEntry> mod = n => lib.Mods.First(m => m.Folder == n);
+        switch (cmd)
+        {
+            case "list":
+                foreach (ModEntry m in lib.Mods) log("mod " + m.Folder + " | " + m.Title + " " + m.Version + " | " + string.Join(",", m.Parts.Select(x => x.Id)));
+                foreach (Profile p in lib.Profiles) log("perfil " + p.Name + " | " + string.Join(",", lib.Mods.Where(m => p.IsOn(m.Folder)).Select(m => m.Folder)) + " | partidas: " + string.Join(",", Profile.ListSaves(p.SavesDir).Select(s => s.Name)) + " | id " + p.Id);
+                break;
+            case "new": lib.Create(a, new string[0]); break;
+            case "dup": lib.Duplicate(get(a), b, true); break;
+            case "rename": lib.Rename(get(a), b); break;
+            case "delete": lib.Delete(get(a)); break;
+            case "on": get(a).Set(mod(b).Folder, true); break;
+            case "off": get(a).Set(mod(b).Folder, false); break;
+            case "add": foreach (string f in lib.Add(a, log)) log("añadido " + f); break;
+            case "removemod": lib.RemoveMod(mod(a)); break;
+            case "gamemods": log("perfil " + lib.ImportGameMods(a, log).Name); break;
+            case "share": lib.Share(get(a), b); break;
+            case "code":
+                ShareNotes sn = new ShareNotes();
+                ShareDraft sd = lib.Draft(get(a));
+                if (b != null) { System.Windows.Threading.DispatcherFrame fr = new System.Windows.Threading.DispatcherFrame(); CliPeek(sd, lib, fr); System.Windows.Threading.Dispatcher.PushFrame(fr); }
+                log(lib.MakeCode(get(a), sd, sn));
+                foreach (string n in sn.NoPage) log("sin Nexus: " + n);
+                foreach (string n in sn.Fixed) log("fija: " + n);
+                if (sd.Offline) log("sin conexión");
+                break;
+            case "usecode": ProfileCode pc = ProfileCode.Decode(File.ReadAllText(a)); lib.Describe(pc); log("perfil " + lib.ApplyCode(pc).Name); break;
+            case "setpage": lib.SetPage(mod(a), b); break;
+            case "pending": foreach (Pending x in lib.PendingOf(get(a))) log("pendiente " + x.Item.Show + " | pide " + (x.Item.Version != "" ? x.Item.Version : "última " + x.Item.Latest) + " | tiene " + (x.Have ?? "-") + " | nexus " + x.Item.NexusId + (x.Newer ? " | más nueva" : "")); break;
+            case "embedded":
+                PackageInfo pi = Package.Read(Package.Embedded());
+                log(pi == null ? "sin perfil" : pi.Name + " | " + pi.Mods + " mods");
+                break;
+            case "installembedded": using (Stream z = Package.Embedded()) log("perfil " + lib.ImportProfile(z, delegate { }, log).Name); break;
+            case "importzip": using (Stream z = File.OpenRead(a)) log("perfil " + lib.ImportProfile(z, delegate { }, log).Name); break;
+            case "export": lib.Export(get(a), b); break;
+            case "missing": foreach (KeyValuePair<string, ModEntry> k in lib.Missing(get(a))) log("falta " + k.Key + " -> " + (k.Value == null ? "?" : k.Value.Folder)); break;
+            case "import": lib.ImportSave(get(a), Profile.ListSaves(Library.VanillaSaves).First(s => s.Name == b)); break;
+            case "updates": foreach (KeyValuePair<string, Nexus.Update> k in lib.CheckUpdates()) log("act " + k.Key + " -> " + k.Value.Version + " " + k.Value.Url); break;
+            case "lookup": foreach (Nexus.Update u in lib.Lookup(a.Split(','))) log(u.Id + " -> nexus " + u.NexusId + " " + u.Name); break;
+            case "play": log("pid " + lib.Play(a == "vanilla" ? null : get(a)).Id); break;
+            default: log("orden desconocida"); return 3;
+        }
+        return 0;
+    }
+}
