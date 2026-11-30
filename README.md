@@ -20,6 +20,10 @@ How to use it: [GUIDE.txt](GUIDE.txt).
 
 The `.exe` is not signed: Windows may ask for "More info" > "Run anyway".
 
+## Building
+
+GitHub Actions builds every change ([workflow](.github/workflows/build.yml)) from this source and the official components pinned by checksum in `versions.json`; the game is not needed. Versions after 1.3.0 are published that way and can be verified with `gh attestation verify Launcher-Stardew.exe --repo andressj4/stardew-mod-launcher`.
+
 ## License
 
 [MIT](LICENSE). It covers this project's code; included third-party components keep their own licenses ([NOTICE.md](NOTICE.md)).

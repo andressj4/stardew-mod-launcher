@@ -20,6 +20,10 @@ Windows 10 u 11 de 64 bits y Stardew Valley 1.6.15 o superior de Steam. La venta
 
 El `.exe` no está firmado: Windows puede pedir «Más información» > «Ejecutar de todas formas».
 
+## Compilación
+
+GitHub Actions compila cada cambio ([workflow](.github/workflows/build.yml)) desde este código y los componentes oficiales fijados por huella en `versions.json`; no hace falta el juego. Las versiones posteriores a la 1.3.0 se publican así y se pueden verificar con `gh attestation verify Launcher-Stardew.exe --repo andressj4/stardew-mod-launcher`.
+
 ## Licencia
 
 [MIT](LICENSE). Cubre el código de este proyecto; los componentes de terceros incluidos conservan las suyas ([NOTICE.md](NOTICE.md)).
