@@ -23,12 +23,14 @@ static class L
     public static string Xaml(string x)
     {
         if (!En) return x;
-        return Regex.Replace(x, "(Content|Text|Header|Title)=\"([^\"{]+)\"", m => m.Groups[1].Value + "=\"" + T(m.Groups[2].Value).Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;") + "\"");
+        return Regex.Replace(x, "(Content|Text|Header|Title|ToolTip)=\"([^\"{]+)\"", m => m.Groups[1].Value + "=\"" + T(m.Groups[2].Value).Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;") + "\"");
     }
 
     static readonly Dictionary<string, string> English = new Dictionary<string, string>
     {
         { "Aceptar", "OK" },
+        { "Cerrar al jugar", "Close on play" },
+        { "Cierra el launcher al abrir el juego, en vez de ocultarlo hasta que termines", "Closes the launcher when the game opens, instead of hiding it until you finish" },
         { "Eliminar de todos los perfiles", "Delete from all profiles" },
         { "¿Eliminar permanentemente de todos los perfiles, con su configuración?\n", "Permanently delete from all profiles, with their settings?\n" },
         { "Eliminado de todos los perfiles.", "Deleted from all profiles." },

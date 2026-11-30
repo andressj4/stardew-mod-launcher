@@ -111,6 +111,7 @@ partial class LauncherUi
     Release release;
     readonly string[] args;
     readonly Border updateBox;
+    readonly CheckBox closeBox;
     readonly TextBlock updateText, versionText, storeText;
 
     // Cambia entre español e inglés rehaciendo la ventana.
@@ -142,6 +143,11 @@ partial class LauncherUi
         status = Ui.Find<TextBlock>(W, "Status"); busyText = Ui.Find<TextBlock>(W, "BusyText"); noSaves = Ui.Find<TextBlock>(W, "NoSaves"); noMods = Ui.Find<TextBlock>(W, "NoMods");
         tabs = Ui.Find<TabControl>(W, "Tabs"); busy = Ui.Find<Border>(W, "Busy");
         play = Btn("PlayBtn", Play); dup = Btn("DupBtn", Duplicate); ren = Btn("RenBtn", Rename); del = Btn("DelBtn", Delete);
+        closeBox = Ui.Find<CheckBox>(W, "CloseBox");
+        closeBox.IsChecked = lib.Setting("cerrar") == "1";
+        RoutedEventHandler closing = delegate { try { lib.Setting("cerrar", closeBox.IsChecked == true ? "1" : ""); } catch (Exception ex) { Ui.Error(W, ex); } };
+        closeBox.Checked += closing;
+        closeBox.Unchecked += closing;
         Btn("LangBtn", SwitchLanguage).Content = L.En ? "Español" : "English"; // el idioma al que se cambia
         Btn("NewBtn", New); share = Btn("ShareBtn", () => { });
         share.Click += delegate { share.ContextMenu.PlacementTarget = share; share.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; share.ContextMenu.IsOpen = true; };
@@ -944,6 +950,7 @@ partial class LauncherUi
         try { lib.Setting("perfil", p == null ? "vanilla" : p.Id); } catch { }
         // la ventana se oculta mientras se juega (y así Steam sigue contando la sesión)
         if (browser != null && !browser.Closed) browser.Close();
+        if (closeBox.IsChecked == true) { W.Close(); return; } // el juego sigue abierto por su cuenta
         W.Hide();
         await Task.Run(() => game.WaitForExit());
         int code = 0;
