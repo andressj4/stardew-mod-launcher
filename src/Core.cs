@@ -247,7 +247,7 @@ class SaveInfo
     public DateTime Date;
 }
 
-class Profile
+partial class Profile
 {
     public string Id, Name, PackageId = ""; // PackageId: identifica el perfil al compartirlo y actualizarlo
     readonly Library lib;

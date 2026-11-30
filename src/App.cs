@@ -77,7 +77,7 @@ static class Ui
     }
 }
 
-class LauncherUi
+partial class LauncherUi
 {
     readonly Library lib;
     public readonly Window W;
@@ -159,7 +159,7 @@ class LauncherUi
         Btn("OfferYes", AcceptOffer); Btn("OfferNo", () => { offers.RemoveAt(0); ShowOffer(); });
         Button more = Btn("MoreBtn", () => { });
         more.Click += delegate { more.ContextMenu.PlacementTarget = more; more.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; more.ContextMenu.IsOpen = true; };
-        Item("PageItem", OpenPage); Item("SetPageItem", SetPage); Item("RemoveBtn", RemoveMod); Item("AddDirBtn", AddDir); Item("ExportBtn", Export); Item("OpenModsBtn", () => Open(Cur.ModsDir));
+        Item("PageItem", OpenPage); Item("SetPageItem", SetPage); Item("RemoveBtn", RemoveMods); Item("AddDirBtn", AddDir); Item("ExportBtn", Export); Item("OpenModsBtn", () => Open(Cur.ModsDir));
         Btn("OpenSavesBtn", () => Open(Cur.SavesDir)); Btn("BackupsBtn", () => Open(Cur.BackupsDir));
         Btn("ImportBtn", Import);
         updateBox = Ui.Find<Border>(W, "UpdateBox"); updateText = Ui.Find<TextBlock>(W, "UpdateText"); versionText = Ui.Find<TextBlock>(W, "VersionText");
@@ -179,6 +179,7 @@ class LauncherUi
         }
         catch { } // sin vigilancia se puede añadir el archivo a mano
         W.Closed += delegate { if (watcher != null) watcher.Dispose(); };
+        SetupMenus();
         ShowProfiles(select ?? lib.Setting("perfil"));
         ShowSetup();
         if (select == null) W.Loaded += delegate { FirstRun(); CheckLauncher(false); };
@@ -713,6 +714,12 @@ class LauncherUi
         if (p == null) return;
 
         ShowPending(p);
+        // al rehacer la lista del mismo perfil se conservan la selección y el desplazamiento
+        bool same = shown == p;
+        shown = p;
+        HashSet<string> keep = new HashSet<string>(same ? SelMods.Select(x => x.Folder) : new string[0]);
+        ScrollViewer sv = Scroll(mods);
+        double at = same && sv != null ? sv.VerticalOffset : 0;
         mods.Items.Clear();
         foreach (ModEntry m in lib.Mods)
         {
@@ -746,8 +753,9 @@ class LauncherUi
             d.ToolTip = m.Description;
             s.Children.Add(d);
             row.Children.Add(s);
-            mods.Items.Add(new ListBoxItem { Content = row, Tag = m });
+            mods.Items.Add(new ListBoxItem { Content = row, Tag = m, IsSelected = keep.Contains(m.Folder) });
         }
+        if (sv != null) W.Dispatcher.BeginInvoke(new Action(() => sv.ScrollToVerticalOffset(at)), System.Windows.Threading.DispatcherPriority.Loaded);
 
         saves.Items.Clear();
         foreach (SaveInfo s in Profile.ListSaves(p.SavesDir))
@@ -758,6 +766,19 @@ class LauncherUi
             saves.Items.Add(new ListBoxItem { Content = sp, Tag = s });
         }
         noSaves.Visibility = saves.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    Profile shown;
+
+    static ScrollViewer Scroll(DependencyObject o)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+        {
+            DependencyObject c = VisualTreeHelper.GetChild(o, i);
+            ScrollViewer s = c as ScrollViewer ?? Scroll(c);
+            if (s != null) return s;
+        }
+        return null;
     }
 
     async void New()
@@ -845,16 +866,6 @@ class LauncherUi
             else { guided = p.Id; OpenNext(); }
         }
         return added;
-    }
-
-    async void RemoveMod()
-    {
-        ListBoxItem i = mods.SelectedItem as ListBoxItem;
-        if (i == null) throw new UserException(L.T("Selecciona primero un mod de la lista."));
-        ModEntry m = (ModEntry)i.Tag;
-        if (!Ui.Ask(W, L.T("¿Quitar \"") + m.Title + L.T("\" de la biblioteca y de todos los perfiles?\nTambién se borra su configuración."))) return;
-        await Work(L.T("Quitando mod..."), () => lib.RemoveMod(m));
-        Reload();
     }
 
     async void Export()
@@ -1075,6 +1086,15 @@ static class Cli
                 break;
             case "usecode": ProfileCode pc = ProfileCode.Decode(File.ReadAllText(a)); lib.Describe(pc); log("perfil " + lib.ApplyCode(pc).Name); break;
             case "setpage": lib.SetPage(mod(a), b); break;
+            case "savecopy": lib.CopySave(Profile.ListSaves(get(a).SavesDir)[0], b == "vanilla" ? Path.Combine(lib.Root, "pruebavanilla") : get(b).SavesDir); break;
+            case "savemove": lib.MoveSave(Profile.ListSaves(get(a).SavesDir)[0], get(b).SavesDir); break;
+            case "savedel": lib.DeleteSave(get(a), Profile.ListSaves(get(a).SavesDir)[0]); break;
+            case "saveexport": lib.ExportSave(Profile.ListSaves(get(a).SavesDir)[0], b); break;
+            case "saveimport": log(string.Join(",", lib.ImportSaveZip(get(a), b))); break;
+            case "backup": get(a).BackupSaves(); break;
+            case "restore": SaveInfo si = Profile.ListSaves(get(a).SavesDir)[0]; List<string> bk = lib.BackupsOf(get(a), si); log(bk.Count + " copias"); lib.RestoreSave(get(a), si, b ?? bk[bk.Count - 1]); break;
+            case "resetconfig": get(a).ResetConfig(b); break;
+            case "modconfigs": log(string.Join(",", get(a).Configs(b).Select(Path.GetFileName))); break;
             case "pending": foreach (Pending x in lib.PendingOf(get(a))) log("pendiente " + x.Item.Show + " | pide " + (x.Item.Version != "" ? x.Item.Version : "última " + x.Item.Latest) + " | tiene " + (x.Have ?? "-") + " | nexus " + x.Item.NexusId + (x.Newer ? " | más nueva" : "")); break;
             case "embedded":
                 PackageInfo pi = Package.Read(Package.Embedded());

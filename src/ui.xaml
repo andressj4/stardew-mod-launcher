@@ -113,7 +113,7 @@
               </StackPanel>
             </Border>
             <Border Background="White" CornerRadius="8" BorderBrush="#E8DFC8" BorderThickness="1">
-              <ListBox x:Name="ModList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Row}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+              <ListBox x:Name="ModList" SelectionMode="Extended" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Row}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
             </Border>
           </DockPanel>
         </TabItem>
@@ -126,7 +126,7 @@
             </WrapPanel>
             <Border Background="White" CornerRadius="8" BorderBrush="#E8DFC8" BorderThickness="1">
               <Grid>
-                <ListBox x:Name="SaveList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Row}"/>
+                <ListBox x:Name="SaveList" SelectionMode="Extended" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Row}"/>
                 <TextBlock x:Name="NoSaves" Text="Este perfil aún no tiene partidas. Crea una al jugar o copia una existente." Foreground="#6A6250" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" TextWrapping="Wrap"/>
               </Grid>
             </Border>

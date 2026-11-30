@@ -33,6 +33,9 @@ If a mod doesn't say its page, add it in More > "Set the Nexus page of the selec
 Launcher updates: on start it checks GitHub for a new version and, with one click, updates and restarts.
 Your profiles and saves are not changed.
 
+Right-click mods, saves and profiles for their menu (enable, settings, copy, restore, delete...). Use Ctrl or Shift
+to select several. Deleting a save from the menu is permanent.
+
 Saves: each profile keeps its own in %APPDATA%\StardewValley\Perfiles, backed up before playing. They are
 not synced with Steam Cloud. To use a normal one: Saves > "Copy a save here".
 

@@ -33,6 +33,9 @@ Si un mod no indica su página, añádela en Más > "Indicar la página de Nexus
 Actualizaciones del launcher: al abrirse mira si hay una versión nueva en GitHub y, con un clic, se actualiza y
 se reinicia. Tus perfiles y partidas no cambian.
 
+Clic derecho en mods, partidas y perfiles abre su menú (activar, configurar, copiar, restaurar, borrar...). Con Ctrl o
+Mayús se eligen varios. Borrar una partida desde el menú es definitivo.
+
 Partidas: cada perfil guarda las suyas en %APPDATA%\StardewValley\Perfiles, con copia de seguridad antes
 de jugar. No se sincronizan con Steam Cloud. Para usar una normal: Partidas > "Copiar una partida aquí".
 
