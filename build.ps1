@@ -53,7 +53,7 @@ try {
         "/resource:$work\PerfilPartidas.dll,PerfilPartidas.dll" "/resource:$src\PerfilPartidas.manifest.json,PerfilPartidas.json" @wvRes "/r:$wv\Microsoft.Web.WebView2.Core.dll" "/r:$wv\Microsoft.Web.WebView2.Wpf.dll" "/lib:$fw,$fw\WPF" `
         /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:UIAutomationTypes.dll /r:UIAutomationProvider.dll `
         /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
-        "$src\SteamLocator.cs" "$src\Core.cs" "$src\Smapi.cs" "$src\Steam.cs" "$src\Package.cs" "$src\Code.cs" "$src\Nexus.cs" "$src\Browser.cs" "$src\Update.cs" "$src\App.cs" "$work\Version.cs"
+        "$src\Lang.cs" "$src\SteamLocator.cs" "$src\Core.cs" "$src\Smapi.cs" "$src\Steam.cs" "$src\Package.cs" "$src\Code.cs" "$src\Nexus.cs" "$src\Browser.cs" "$src\Update.cs" "$src\App.cs" "$work\Version.cs"
     if ($LASTEXITCODE) { throw 'Falló la compilación' }
     Copy-Item "$work\Launcher.exe" $out -Force
     "Creado: $Out $Version ($([math]::Round((Get-Item $out).Length/1MB,1)) MB)"

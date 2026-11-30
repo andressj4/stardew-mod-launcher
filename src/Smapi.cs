@@ -73,21 +73,21 @@ class Smapi
         {
             p = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "/cmd:smapi \"/dir:" + game + "\"") { Verb = "runas", UseShellExecute = true });
         }
-        catch (System.ComponentModel.Win32Exception) { throw new UserException("Hace falta permiso de administrador para instalar SMAPI en la carpeta del juego."); }
+        catch (System.ComponentModel.Win32Exception) { throw new UserException(L.T("Hace falta permiso de administrador para instalar SMAPI en la carpeta del juego.")); }
         using (p)
         {
             p.WaitForExit();
-            if (p.ExitCode != 0 || Installed(game) == null) throw new UserException("No se pudo instalar SMAPI.");
+            if (p.ExitCode != 0 || Installed(game) == null) throw new UserException(L.T("No se pudo instalar SMAPI."));
         }
     }
 
     public void Install()
     {
-        if (!SteamLocator.IsGameDir(game)) throw new UserException("Esa carpeta no es la de Stardew Valley:\n" + game);
-        if (Library.IsRunning(game)) throw new UserException("Stardew Valley está abierto. Ciérralo y vuelve a intentarlo.");
+        if (!SteamLocator.IsGameDir(game)) throw new UserException(L.T("Esa carpeta no es la de Stardew Valley:\n") + game);
+        if (Library.IsRunning(game)) throw new UserException(L.T("Stardew Valley está abierto. Ciérralo y vuelve a intentarlo."));
         Version gv = FileVer(Path.Combine(game, "Stardew Valley.dll")), need = Res.Info("GAME"), cur = Installed(game);
-        if (gv < need) throw new UserException("Tu Stardew Valley es " + gv + " y SMAPI " + Bundled + " necesita " + need + " o superior.\nActualízalo en Steam (o quita la beta/versión antigua).");
-        if (cur != null && cur > Bundled) throw new UserException("Ya tienes SMAPI " + cur + ", más nuevo que el incluido (" + Bundled + ").");
+        if (gv < need) throw new UserException(L.T("Tu Stardew Valley es ") + gv + L.T(" y SMAPI ") + Bundled + L.T(" necesita ") + need + L.T(" o superior.\nActualízalo en Steam (o quita la beta/versión antigua)."));
+        if (cur != null && cur > Bundled) throw new UserException(L.T("Ya tienes SMAPI ") + cur + L.T(", más nuevo que el incluido (") + Bundled + ").");
 
         string tmp = Path.Combine(game, "_smapi_tmp"), oldDir = Path.Combine(tmp, "_anterior"), inner = Path.Combine(game, "smapi-internal");
         try

@@ -10,9 +10,11 @@ namespace PerfilPartidas
     public class ModEntry : Mod
     {
         private static string Saves;
+        private static bool En;
 
         public override void Entry(IModHelper helper)
         {
+            En = Environment.GetEnvironmentVariable("SDV_PERFIL_LANG") == "en";
             Saves = Environment.GetEnvironmentVariable("SDV_PERFIL_SAVES");
             if (string.IsNullOrWhiteSpace(Saves))
             {
@@ -36,12 +38,12 @@ namespace PerfilPartidas
                 string game = (string)AccessTools.Method(typeof(StardewValley.Program), "GetSavesFolder").Invoke(null, null);
                 string smapi = (string)AccessTools.PropertyGetter(typeof(Constants), nameof(Constants.SavesPath)).Invoke(null, null);
                 if (game != Saves || smapi != Saves) throw new InvalidOperationException("el juego no aceptó la carpeta de partidas del perfil");
-                this.Monitor.Log("Partidas de este perfil: " + Saves, LogLevel.Info);
+                this.Monitor.Log((En ? "Saves of this profile: " : "Partidas de este perfil: ") + Saves, LogLevel.Info);
             }
             catch (Exception ex)
             {
                 // sin la redirección se mezclarían las partidas con las normales: es mejor no abrir el juego
-                this.Monitor.Log("No se pudieron separar las partidas de este perfil; el juego se cerrará para no mezclarlas con las normales.\n" + ex, LogLevel.Error);
+                this.Monitor.Log((En ? "The saves of this profile could not be kept separate; the game will close so they don't mix with the normal ones.\n" : "No se pudieron separar las partidas de este perfil; el juego se cerrará para no mezclarlas con las normales.\n") + ex, LogLevel.Error);
                 Environment.Exit(3);
             }
         }

@@ -16,7 +16,7 @@ using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2")]
-[assembly: AssemblyTitle("Launcher de mods")]
+[assembly: AssemblyTitle("Stardew mod launcher")]
 
 class UserException : Exception { public UserException(string m) : base(m) { } }
 
@@ -86,12 +86,12 @@ static class Fs
             {
                 string rel = e.FullName.Replace('/', '\\');
                 if (rel.Split('\\').Any(p => p == "..") || rel.Contains(":") || rel.StartsWith("\\"))
-                    throw new UserException("El archivo zip contiene rutas no válidas.");
+                    throw new UserException(L.T("El archivo zip contiene rutas no válidas."));
                 string dst = dir + "\\" + rel;
                 if (rel.EndsWith("\\")) { Directory.CreateDirectory(dst.TrimEnd('\\')); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(dst));
                 e.ExtractToFile(dst, true);
-                if (new FileInfo(dst).Length != e.Length) throw new UserException("El archivo está dañado; vuelve a descargarlo.");
+                if (new FileInfo(dst).Length != e.Length) throw new UserException(L.T("El archivo está dañado; vuelve a descargarlo."));
                 done += e.Length;
                 progress((int)(done * 100 / total));
             }
@@ -422,9 +422,9 @@ partial class Library
 
     void CheckName(string name, Profile except)
     {
-        if (string.IsNullOrWhiteSpace(name)) throw new UserException("Escribe un nombre para el perfil.");
+        if (string.IsNullOrWhiteSpace(name)) throw new UserException(L.T("Escribe un nombre para el perfil."));
         if (Profiles.Any(p => p != except && p.Name.Equals(name.Trim(), StringComparison.CurrentCultureIgnoreCase)))
-            throw new UserException("Ya hay un perfil llamado \"" + name.Trim() + "\".");
+            throw new UserException(L.T("Ya hay un perfil llamado \"") + name.Trim() + "\".");
     }
 
     public Profile Create(string name, IEnumerable<string> folders)
@@ -484,7 +484,7 @@ partial class Library
     {
         List<string> tops = new List<string>(), added = new List<string>();
         Tops(dir, tops);
-        if (tops.Count == 0) throw new UserException("No se encontró ningún mod (falta manifest.json).");
+        if (tops.Count == 0) throw new UserException(L.T("No se encontró ningún mod (falta manifest.json)."));
         foreach (string top in tops)
         {
             ModEntry m = ModEntry.Read(top);
@@ -564,19 +564,19 @@ partial class Library
         {
             if (Directory.Exists(path))
             {
-                if (Path.GetFullPath(path).StartsWith(Root + "\\", StringComparison.OrdinalIgnoreCase)) throw new UserException("Esa carpeta ya pertenece al launcher.");
+                if (Path.GetFullPath(path).StartsWith(Root + "\\", StringComparison.OrdinalIgnoreCase)) throw new UserException(L.T("Esa carpeta ya pertenece al launcher."));
                 // una carpeta Mods completa, o la carpeta de un mod
                 if (Path.GetFileName(path).Equals("Mods", StringComparison.OrdinalIgnoreCase)) Fs.CopyTree(path, tmp, false);
                 else Fs.CopyTree(path, Path.Combine(tmp, Path.GetFileName(path)), false);
             }
             else
             {
-                if (!Archive.Is(path)) throw new UserException("Solo se admiten carpetas o archivos .zip, .7z y .rar.");
+                if (!Archive.Is(path)) throw new UserException(L.T("Solo se admiten carpetas o archivos .zip, .7z y .rar."));
                 Archive.Extract(path, tmp);
             }
             return Absorb(tmp, false, log);
         }
-        catch (InvalidDataException) { throw new UserException("El zip está dañado o no es un zip."); }
+        catch (InvalidDataException) { throw new UserException(L.T("El zip está dañado o no es un zip.")); }
         finally { try { Fs.Delete(tmp); } catch { } }
     }
 
@@ -625,7 +625,7 @@ partial class Library
     public void ImportSave(Profile p, SaveInfo s)
     {
         string dst = Path.Combine(p.SavesDir, Path.GetFileName(s.Dir));
-        if (Directory.Exists(dst)) throw new UserException("El perfil ya tiene la partida \"" + s.Name + "\".");
+        if (Directory.Exists(dst)) throw new UserException(L.T("El perfil ya tiene la partida \"") + s.Name + "\".");
         Directory.CreateDirectory(p.SavesDir);
         Fs.CopyTree(s.Dir, dst, false);
     }
@@ -666,8 +666,8 @@ partial class Library
     // p == null: juego original, sin mods y con las partidas normales.
     public Process Play(Profile p)
     {
-        if (!SteamLocator.IsGameDir(Game)) throw new UserException("No se encontró Stardew Valley. Elige su carpeta en la pestaña \"SMAPI y Steam\".");
-        if (IsRunning(Game)) throw new UserException("Stardew Valley ya está abierto.");
+        if (!SteamLocator.IsGameDir(Game)) throw new UserException(L.T("No se encontró Stardew Valley. Elige su carpeta en la pestaña \"SMAPI y Steam\"."));
+        if (IsRunning(Game)) throw new UserException(L.T("Stardew Valley ya está abierto."));
         ProcessStartInfo si = new ProcessStartInfo { WorkingDirectory = Game, UseShellExecute = false };
         si.EnvironmentVariables["SteamAppId"] = SteamLocator.AppId;
         si.EnvironmentVariables.Remove("SMAPI_MODS_PATH");
@@ -678,12 +678,12 @@ partial class Library
             return Process.Start(si);
         }
 
-        if (Smapi.Installed(Game) == null) throw new UserException("Falta SMAPI. Instálalo en la pestaña \"SMAPI y Steam\".");
+        if (Smapi.Installed(Game) == null) throw new UserException(L.T("Falta SMAPI. Instálalo en la pestaña \"SMAPI y Steam\"."));
         // tras una actualización del juego, SMAPI necesita la copia nueva del deps.json
         string deps = Path.Combine(Game, "Stardew Valley.deps.json"), mine = Path.Combine(Game, "StardewModdingAPI.deps.json");
         if (!File.Exists(mine) || !File.ReadAllBytes(deps).SequenceEqual(File.ReadAllBytes(mine)))
             try { File.Copy(deps, mine, true); }
-            catch (UnauthorizedAccessException) { throw new UserException("El juego se actualizó. Pulsa \"Reinstalar\" en la pestaña \"SMAPI y Steam\"."); }
+            catch (UnauthorizedAccessException) { throw new UserException(L.T("El juego se actualizó. Pulsa \"Reinstalar\" en la pestaña \"SMAPI y Steam\".")); }
 
         p.BackupSaves();
 
@@ -700,6 +700,7 @@ partial class Library
         si.FileName = SmapiExe;
         si.Arguments = "--mods-path \"" + p.ModsDir + "\"";
         si.EnvironmentVariables["SDV_PERFIL_SAVES"] = p.SavesDir;
+        si.EnvironmentVariables["SDV_PERFIL_LANG"] = L.En ? "en" : "es";
         return Process.Start(si);
     }
 }

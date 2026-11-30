@@ -52,7 +52,7 @@ static class Vdf
 
     static bool Eq(string a, string b) { return a.Equals(b, StringComparison.OrdinalIgnoreCase); }
     static bool Match(List<string> st, string[] path, int n) { for (int i = 0; i < n; i++) if (!Eq(st[i], path[i])) return false; return true; }
-    static UserException Bad() { return new UserException("La configuración de Steam tiene un formato inesperado; no se modificó. Usa \"Copiar parámetro\" y pégalo a mano en Steam."); }
+    static UserException Bad() { return new UserException(L.T("La configuración de Steam tiene un formato inesperado; no se modificó. Usa \"Copiar parámetro\" y pégalo a mano en Steam.")); }
 
     public static string Get(string s, string[] path)
     {
@@ -150,7 +150,7 @@ class SteamConfig
             if (!Running) { Thread.Sleep(1500); return; }
             Thread.Sleep(500);
         }
-        throw new UserException("Steam no se cerró a tiempo. Ciérralo desde Steam > Salir y vuelve a intentarlo.");
+        throw new UserException(L.T("Steam no se cerró a tiempo. Ciérralo desde Steam > Salir y vuelve a intentarlo."));
     }
 
     public void Start()

@@ -108,7 +108,7 @@ static class Package
     // Copia de este launcher (sin el perfil que pudiera traer) + zip.
     public static void BuildExe(string zip, string exe)
     {
-        if (Path.GetFullPath(exe).Equals(Self, StringComparison.OrdinalIgnoreCase)) throw new UserException("Elige otro nombre: ese archivo es el launcher que está abierto.");
+        if (Path.GetFullPath(exe).Equals(Self, StringComparison.OrdinalIgnoreCase)) throw new UserException(L.T("Elige otro nombre: ese archivo es el launcher que está abierto."));
         string tmp = exe + ".tmp";
         try
         {
@@ -135,7 +135,7 @@ partial class Library
     public void Export(Profile p, string zipFile)
     {
         List<ModEntry> on = Mods.Where(m => p.IsOn(m.Folder)).ToList();
-        if (on.Count == 0) throw new UserException("Este perfil no tiene mods activos.");
+        if (on.Count == 0) throw new UserException(L.T("Este perfil no tiene mods activos."));
         if (string.IsNullOrEmpty(p.PackageId)) { p.PackageId = Guid.NewGuid().ToString("N"); p.SaveInfoFile(); }
         string tmp = zipFile + ".tmp";
         try
@@ -177,7 +177,7 @@ partial class Library
             Fs.Unzip(zip, tmp, p => progress(p * 70 / 100));
             Dictionary<string, string> d = Fs.ReadInfo(Path.Combine(tmp, "perfil.txt"));
             string name = Fs.Get(d, "nombre"), id = Fs.Get(d, "paquete"), src = Path.Combine(tmp, "mods");
-            if (name == "" || id == "" || !Directory.Exists(src)) throw new UserException("El archivo no contiene un perfil válido.");
+            if (name == "" || id == "" || !Directory.Exists(src)) throw new UserException(L.T("El archivo no contiene un perfil válido."));
 
             // a la biblioteca solo entra lo que falta o es más nuevo
             string forLib = Path.Combine(tmp, "biblioteca");
@@ -210,7 +210,7 @@ partial class Library
             foreach (ModEntry m in Mods) if (!wanted.Contains(m.Folder)) prof.Set(m.Folder, false);
             return prof;
         }
-        catch (InvalidDataException) { throw new UserException("El perfil está dañado; vuelve a descargarlo."); }
+        catch (InvalidDataException) { throw new UserException(L.T("El perfil está dañado; vuelve a descargarlo.")); }
         catch { if (created != null) { try { Delete(created); } catch { } } throw; }
         finally { try { Fs.Delete(tmp); } catch { } }
     }

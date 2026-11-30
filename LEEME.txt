@@ -3,6 +3,7 @@ LAUNCHER DE MODS PARA STARDEW VALLEY (portable)
 
 No se instala: deja el .exe en una carpeta tuya (por ejemplo Documentos\Stardew) y ábrelo.
 Sus mods y perfiles quedan al lado, en "Launcher datos". Si lo mueves, mueve las dos cosas.
+El idioma es el de Windows; se cambia con el botón junto a "Perfiles".
 
 1. Instala Stardew Valley 1.6.15 o superior desde Steam y ábrelo una vez.
 2. Abre el launcher. Si trae un perfil, ofrece instalarlo.

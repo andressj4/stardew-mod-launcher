@@ -1,26 +1,29 @@
-# Launcher de mods para Stardew Valley
+**English** | [Español](README.es.md)
 
-Launcher portable para Windows con perfiles de mods. Un solo `.exe`, en español.
+# Stardew Valley mod launcher
 
-**[Descargar la última versión](../../releases/latest)** · Se actualiza solo desde las releases (avisa y, con un clic, se sustituye).
+Portable Windows launcher with mod profiles. A single `.exe`, in English and Spanish.
 
-- **Perfiles** de mods con **partidas separadas** y copias de seguridad, y un modo **sin mods** con las partidas de siempre.
-- **Código de perfil**: un texto corto (ids de Nexus y, solo si no es la última, la versión) para que tus amigos tengan los mismos mods.
-- **Nexus Mods** en una ventana integrada: descargas con *Manual download* y se instala en el perfil. No usa la API ni pide claves.
-- **SMAPI** incluido, con instalación en un clic, y configuración de Steam opcional y reversible.
+**[Download the latest version](../../releases/latest)** · It tells you about new versions on start and updates itself with one click.
 
-Instrucciones de uso en [LEEME.txt](LEEME.txt).
+- **Profiles** of mods with **separate saves** and backups, plus a **no mods** mode with your usual saves.
+- **Profile code**: a short text (Nexus ids and, only if it isn't the latest, the version) so your friends get the same mods.
+- **Nexus Mods** in a built-in window: use *Manual download* and the mod installs into the profile. It doesn't use the API or ask for keys.
+- **SMAPI** included, installed with one click, and optional, reversible Steam setup.
+- **English and Spanish**: it follows the Windows language and has a button to switch.
 
-## Requisitos
+How to use it: [GUIDE.txt](GUIDE.txt).
 
-Windows 10 u 11 y Stardew Valley 1.6.15 o superior de Steam. La ventana de Nexus necesita WebView2 (incluido en Windows 11 y en casi todos los Windows 10); si falta, se usa el navegador normal.
+## Requirements
 
-El `.exe` no está firmado: Windows puede pedir «Más información» > «Ejecutar de todas formas».
+64-bit Windows 10 or 11 and Stardew Valley 1.6.15 or later from Steam. The Nexus window needs WebView2 (included in Windows 11 and almost every Windows 10); without it, your normal browser is used.
 
-## Compilar
+The `.exe` is not signed: Windows may ask for "More info" > "Run anyway".
 
-`build.ps1` (PowerShell 7, SDK de .NET, Visual Studio por los componentes de WebView2, y Stardew Valley con SMAPI instalado). `release.ps1` publica una versión.
+## Building
 
-## Avisos
+`build.ps1` (PowerShell 7, a .NET SDK, Visual Studio for the WebView2 components, and Stardew Valley with SMAPI installed). `release.ps1` publishes a version. Code comments and interface strings are in Spanish; the English text is in `src/Lang.cs`.
 
-Proyecto de aficionado, sin relación con ConcernedApe, Nexus Mods ni Valve. Los mods son de sus autores y no se incluyen aquí. Componentes de terceros: ver [NOTICE.md](NOTICE.md).
+## Notices
+
+Fan project, not affiliated with ConcernedApe, Nexus Mods or Valve. Mods belong to their authors and are not included here. Third-party components: [NOTICE.md](NOTICE.md).

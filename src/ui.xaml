@@ -45,7 +45,10 @@
     <Grid.ColumnDefinitions><ColumnDefinition Width="270"/><ColumnDefinition/></Grid.ColumnDefinitions>
 
     <DockPanel Background="#2F5D46">
-      <TextBlock DockPanel.Dock="Top" Text="Perfiles" Foreground="White" FontSize="22" FontWeight="SemiBold" Margin="20,20,20,12"/>
+      <DockPanel DockPanel.Dock="Top" Margin="20,18,13,12">
+        <Button x:Name="LangBtn" DockPanel.Dock="Right" Content="English" Style="{StaticResource Side}" VerticalAlignment="Center"/>
+        <TextBlock Text="Perfiles" Foreground="White" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </DockPanel>
       <StackPanel DockPanel.Dock="Bottom" Margin="10,8,10,12">
         <UniformGrid Columns="2">
           <Button x:Name="NewBtn" Content="Nuevo" Style="{StaticResource Side}"/>

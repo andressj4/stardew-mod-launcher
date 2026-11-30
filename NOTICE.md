@@ -1,10 +1,12 @@
-# Componentes de terceros
+# Third-party components · Componentes de terceros
 
 ## SMAPI
 
-El `.exe` incluye SMAPI sin modificar, de Pathoschild y colaboradores, con licencia LGPL v3.
-Código fuente y licencia: https://github.com/Pathoschild/SMAPI · Web: https://smapi.io
-Sus bibliotecas (Harmony, Mono.Cecil, MonoMod, Newtonsoft.Json, etc.) conservan sus licencias.
+The `.exe` includes SMAPI, unmodified, by Pathoschild and contributors, under the LGPL v3. Its libraries (Harmony, Mono.Cecil, MonoMod, Newtonsoft.Json, etc.) keep their own licenses.
+
+El `.exe` incluye SMAPI sin modificar, de Pathoschild y colaboradores, con licencia LGPL v3. Sus bibliotecas conservan sus licencias.
+
+Source and license · Código y licencia: https://github.com/Pathoschild/SMAPI · https://smapi.io
 
 ## Microsoft Edge WebView2 SDK
 

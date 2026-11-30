@@ -81,12 +81,12 @@ class BrowserWindow
         };
         DockPanel root = new DockPanel(), top = new DockPanel { Margin = new Thickness(8) };
         StackPanel nav = new StackPanel { Orientation = Orientation.Horizontal };
-        nav.Children.Add(Btn("◀", "Atrás", () => { if (ready && web.CanGoBack) web.GoBack(); }));
-        nav.Children.Add(Btn("▶", "Adelante", () => { if (ready && web.CanGoForward) web.GoForward(); }));
-        nav.Children.Add(Btn("⟳", "Recargar", () => { if (ready) web.Reload(); }));
-        nav.Children.Add(Btn("Inicio", "Mods de Stardew Valley", () => Go(Nexus.Home)));
+        nav.Children.Add(Btn("◀", L.T("Atrás"), () => { if (ready && web.CanGoBack) web.GoBack(); }));
+        nav.Children.Add(Btn("▶", L.T("Adelante"), () => { if (ready && web.CanGoForward) web.GoForward(); }));
+        nav.Children.Add(Btn("⟳", L.T("Recargar"), () => { if (ready) web.Reload(); }));
+        nav.Children.Add(Btn(L.T("Inicio"), L.T("Mods de Stardew Valley"), () => Go(Nexus.Home)));
         DockPanel.SetDock(nav, Dock.Left);
-        Button ext = Btn("Abrir en mi navegador", "Abrir esta página fuera del launcher", () => { if (ready && web.Source != null) Nexus.Open(web.Source.AbsoluteUri); });
+        Button ext = Btn(L.T("Abrir en mi navegador"), L.T("Abrir esta página fuera del launcher"), () => { if (ready && web.Source != null) Nexus.Open(web.Source.AbsoluteUri); });
         DockPanel.SetDock(ext, Dock.Right);
         address.VerticalAlignment = VerticalAlignment.Center;
         address.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -106,7 +106,7 @@ class BrowserWindow
         root.Children.Add(top); root.Children.Add(bottom); root.Children.Add(web);
         w.Content = root;
         w.Closed += delegate { closed = true; try { web.Dispose(); } catch { } };
-        Say("Entra con tu cuenta, abre el mod y elige Files > Manual download. Se instalará solo.");
+        Say(L.T("Entra con tu cuenta, abre el mod y elige Files > Manual download. Se instalará solo."));
         init = Init(noGpu);
     }
 
@@ -190,7 +190,7 @@ class BrowserWindow
         }
         catch (Exception ex)
         {
-            if (!closed) Say("No se pudo abrir el navegador integrado: " + ex.Message + " Se abre en tu navegador.");
+            if (!closed) Say(L.T("No se pudo abrir el navegador integrado: ") + ex.Message + L.T(" Se abre en tu navegador."));
             if (pending != null) try { Nexus.Open(pending); } catch { }
             return;
         }
@@ -228,8 +228,8 @@ class BrowserWindow
     void Blocked(string uri)
     {
         Say(uri.StartsWith("nxm:", StringComparison.OrdinalIgnoreCase)
-            ? "Ese botón es para Vortex. Usa Manual download (o Slow download) y se instalará aquí."
-            : "Ese enlace abre otro programa y se ha bloqueado.");
+            ? L.T("Ese botón es para Vortex. Usa Manual download (o Slow download) y se instalará aquí.")
+            : L.T("Ese enlace abre otro programa y se ha bloqueado."));
     }
 
     void Download(object sender, CoreWebView2DownloadStartingEventArgs e)
@@ -239,7 +239,7 @@ class BrowserWindow
         if (!Archive.Is(name))
         {
             e.Cancel = true;
-            Say("\"" + name + "\" no es un mod comprimido (.zip, .7z o .rar); no se descarga.");
+            Say("\"" + name + L.T("\" no es un mod comprimido (.zip, .7z o .rar); no se descarga."));
             return;
         }
         Directory.CreateDirectory(downloads);
@@ -251,7 +251,7 @@ class BrowserWindow
         string title = Archive.CleanName(Path.GetFileNameWithoutExtension(name));
         bar.Visibility = Visibility.Visible;
         bar.IsIndeterminate = true;
-        Say("Descargando " + title + "...");
+        Say(L.T("Descargando ") + title + "...");
         op.BytesReceivedChanged += (s, a) =>
         {
             ulong total = op.TotalBytesToReceive.HasValue ? op.TotalBytesToReceive.Value : 0;
@@ -262,8 +262,8 @@ class BrowserWindow
         {
             if (op.State == CoreWebView2DownloadState.InProgress) return;
             bar.Visibility = Visibility.Collapsed;
-            if (op.State == CoreWebView2DownloadState.Completed) { Say("Instalando " + title + "..."); done(file, nexus); }
-            else Say("La descarga de " + title + " se interrumpió. Vuelve a intentarlo.");
+            if (op.State == CoreWebView2DownloadState.Completed) { Say(L.T("Instalando ") + title + "..."); done(file, nexus); }
+            else Say(L.T("La descarga de ") + title + L.T(" se interrumpió. Vuelve a intentarlo."));
         };
     }
 }

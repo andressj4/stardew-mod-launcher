@@ -1,0 +1,42 @@
+STARDEW VALLEY MOD LAUNCHER (portable)
+======================================
+
+No installation: put the .exe in a folder of yours (for example Documents\Stardew) and open it.
+Its mods and profiles are stored next to it, in "Launcher datos". If you move it, move both.
+The language follows Windows; change it with the button next to "Profiles".
+
+1. Install Stardew Valley 1.6.15 or later from Steam and open it once.
+2. Open the launcher. If it includes a profile, it offers to install it.
+   If Windows doesn't recognize the app: "More info" > "Run anyway".
+3. If you don't have SMAPI, the "SMAPI and Steam" tab opens: press "Install SMAPI".
+4. Choose a profile and press "Play". "No mods" opens the original game with your usual saves.
+
+Steam (optional): "Set up Steam automatically" makes Play in Steam open the launcher. Steam closes and
+opens again. "Put Steam back as it was" undoes it.
+
+Sharing with a code: "Share profile" > "Copy code". It is a short text with the mods (Nexus ids and, only
+if it isn't the latest, the version) to paste in a chat. Your friend presses "Use a code": the profile is
+created, the mods they already have are enabled, and "Download all" takes them through the missing ones.
+To send changes, share a new code: it updates the same profile and keeps the saves. Mod settings are not
+included. Everyone needs the launcher.
+
+Sharing with the mods inside: "Share profile" > "Create launcher with the mods included". Bigger, but it
+includes the mods and your settings. Put the new .exe in the same folder as the old one.
+
+More mods: "Browse Nexus Mods" opens Nexus inside the launcher. Log in and choose Files > Manual download
+(Slow download if free): it installs into the profile by itself. "Mod manager download" is for Vortex.
+If there is a captcha, solve it there; if it won't work, use "Open in my browser" and the launcher detects
+the file in your Downloads folder. The session is kept in %LOCALAPPDATA%\LauncherModsStardew.
+If a mod doesn't say its page, add it in More > "Set the Nexus page of the selected mod".
+
+Launcher updates: on start it checks GitHub for a new version and, with one click, updates and restarts.
+Your profiles and saves are not changed.
+
+Saves: each profile keeps its own in %APPDATA%\StardewValley\Perfiles, backed up before playing. They are
+not synced with Steam Cloud. To use a normal one: Saves > "Copy a save here".
+
+To remove it: "Put Steam back as it was" and delete the .exe, "Launcher datos" and
+%LOCALAPPDATA%\LauncherModsStardew.
+
+SMAPI is free software (LGPL v3): https://smapi.io
+Mods belong to their authors; don't publish .exe files that include them.

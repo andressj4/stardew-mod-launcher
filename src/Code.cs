@@ -13,7 +13,7 @@ class CodeItem
     public string Version = "";                    // vacía = la última
     public string Latest = "", Title = "";         // se averiguan al usar el código
 
-    public string Show { get { return Title != "" ? Title : NexusId != "" ? "Mod de Nexus " + NexusId : Uid; } }
+    public string Show { get { return Title != "" ? Title : NexusId != "" ? L.T("Mod de Nexus ") + NexusId : Uid; } }
     public string Want { get { return Version != "" ? Version : Latest; } }
 
     public string Line() { return NexusId + ";" + Uid + ";" + Version + ";" + Latest + ";" + Title; }
@@ -102,7 +102,7 @@ class ProfileCode
                         if (c != null) return c;
                     }
         }
-        throw new UserException("El código no es válido o está incompleto. Cópialo entero y vuelve a pegarlo.");
+        throw new UserException(L.T("El código no es válido o está incompleto. Cópialo entero y vuelve a pegarlo."));
     }
 
     static ProfileCode Try(string b)
@@ -222,7 +222,7 @@ partial class Library
     {
         // los mods que acompañan a SMAPI no están en Nexus ni hacen falta para jugar igual
         List<ModEntry> on = Mods.Where(m => p.IsOn(m.Folder) && !m.Parts.All(x => x.Id.StartsWith("SMAPI.", StringComparison.OrdinalIgnoreCase))).ToList();
-        if (on.Count == 0) throw new UserException("Este perfil no tiene mods activos.");
+        if (on.Count == 0) throw new UserException(L.T("Este perfil no tiene mods activos."));
         if (string.IsNullOrEmpty(p.PackageId)) { p.PackageId = Guid.NewGuid().ToString("N"); p.SaveInfoFile(); }
 
         ShareDraft d = new ShareDraft();
@@ -259,7 +259,7 @@ partial class Library
             }
             if (c.Items.Any(i => i.NexusId == x.Value)) continue; // varias carpetas de la misma página
             bool known = d.Latest.TryGetValue(x.Value, out top), isLast = known ? m.Parts.Any(q => SameVersion(q.Version, top)) : IsLastOnPage(m, x.Value);
-            if (!isLast) notes.Fixed.Add(m.Title + " " + m.Version + (known ? " (la última es " + top + ")" : " (no se pudo saber si es la última)"));
+            if (!isLast) notes.Fixed.Add(m.Title + " " + m.Version + (known ? L.T(" (la última es ") + top + ")" : L.T(" (no se pudo saber si es la última)")));
             c.Items.Add(new CodeItem { NexusId = x.Value, Version = isLast ? "" : CodeItem.Clean(m.Version, 40) });
         }
         return c.Encode();

@@ -23,7 +23,7 @@ static class Nexus
     public static void Open(string url)
     {
         Uri u;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "https" && u.Scheme != "http")) throw new UserException("Dirección no válida: " + url);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "https" && u.Scheme != "http")) throw new UserException(L.T("Dirección no válida: ") + url);
         Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true });
     }
 
@@ -40,7 +40,7 @@ static class Nexus
     public static string ParsePage(string s)
     {
         Match x = Regex.Match(s.Trim(), @"^(?:https?://(?:www\.)?nexusmods\.com/(?:games/)?stardewvalley/mods/)?(\d{1,9})(?:[/?#].*)?$", RegexOptions.IgnoreCase);
-        if (!x.Success) throw new UserException("Pega la dirección del mod en Nexus, por ejemplo:\nhttps://www.nexusmods.com/stardewvalley/mods/1915");
+        if (!x.Success) throw new UserException(L.T("Pega la dirección del mod en Nexus, por ejemplo:\nhttps://www.nexusmods.com/stardewvalley/mods/1915"));
         return x.Groups[1].Value;
     }
 
@@ -89,7 +89,7 @@ static class Nexus
             using (WebResponse resp = r.GetResponse())
             using (StreamReader rd = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) json = rd.ReadToEnd();
         }
-        catch (WebException ex) { throw new UserException("No se pudo consultar las versiones de los mods (smapi.io): " + ex.Message); }
+        catch (WebException ex) { throw new UserException(L.T("No se pudo consultar las versiones de los mods (smapi.io): ") + ex.Message); }
         return Parse(json);
     }
 
@@ -98,7 +98,7 @@ static class Nexus
         List<Update> list = new List<Update>();
         object[] arr = null;
         try { arr = new JavaScriptSerializer { MaxJsonLength = 20000000 }.DeserializeObject(json) as object[]; } catch { }
-        if (arr == null) throw new UserException("smapi.io devolvió una respuesta que no se entiende.");
+        if (arr == null) throw new UserException(L.T("smapi.io devolvió una respuesta que no se entiende."));
         foreach (object o in arr)
         {
             Dictionary<string, object> d = o as Dictionary<string, object>;
@@ -126,7 +126,7 @@ static class Archive
     static string Tar(string args, string file)
     {
         string exe = Path.Combine(Environment.SystemDirectory, "tar.exe");
-        if (!File.Exists(exe)) throw new UserException("Este Windows no puede abrir " + Path.GetExtension(file) + ". Descomprímelo y usa \"Añadir carpeta\".");
+        if (!File.Exists(exe)) throw new UserException(L.T("Este Windows no puede abrir ") + Path.GetExtension(file) + L.T(". Descomprímelo y usa \"Añadir carpeta\"."));
         ProcessStartInfo si = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         using (Process p = Process.Start(si))
         {
@@ -135,7 +135,7 @@ static class Archive
             p.BeginErrorReadLine();
             string o = p.StandardOutput.ReadToEnd();
             p.WaitForExit();
-            if (p.ExitCode != 0) throw new UserException("No se pudo abrir " + Path.GetFileName(file) + ". Descomprímelo a mano y usa \"Añadir carpeta\".");
+            if (p.ExitCode != 0) throw new UserException(L.T("No se pudo abrir ") + Path.GetFileName(file) + L.T(". Descomprímelo a mano y usa \"Añadir carpeta\"."));
             return o;
         }
     }
@@ -212,7 +212,7 @@ static class Archive
         // tar ya rechaza rutas con ".." y absolutas; además, no se aceptan enlaces
         Tar("-xf \"" + file + "\" -C \"" + into + "\"", file);
         foreach (string f in Directory.EnumerateFileSystemEntries(Fs.Long(into), "*", SearchOption.AllDirectories))
-            if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) throw new UserException("El archivo contiene enlaces no permitidos.");
+            if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) throw new UserException(L.T("El archivo contiene enlaces no permitidos."));
     }
 
     // los archivos de Nexus acaban en "-<id>-<versión>-<fecha>": quitarlo

@@ -32,7 +32,7 @@ static class Updater
     static void CheckHost(Uri u)
     {
         bool ok = u.Scheme == "https" && (u.Host == "api.github.com" || u.Host == "github.com" || u.Host.EndsWith(".githubusercontent.com"));
-        if (!ok && !Local(u)) throw new UserException("La actualización apunta a un sitio inesperado (" + u.Host + "); no se descarga.");
+        if (!ok && !Local(u)) throw new UserException(L.T("La actualización apunta a un sitio inesperado (") + u.Host + L.T("); no se descarga."));
     }
 
     static HttpWebResponse Open(string url, string accept)
@@ -52,7 +52,7 @@ static class Updater
             url = new Uri(u, p.Headers["Location"]).AbsoluteUri;
             p.Close();
         }
-        throw new UserException("Demasiadas redirecciones al descargar la actualización.");
+        throw new UserException(L.T("Demasiadas redirecciones al descargar la actualización."));
     }
 
     // La versión más nueva publicada, o null si ya se tiene. Lanza si no se puede consultar.
@@ -81,8 +81,8 @@ static class Updater
     // Descarga, comprueba y sustituye este exe. Si algo falla, queda el que había.
     public static void Install(Release rel, Action<int> progress)
     {
-        if (rel.Sha256 == "") throw new UserException("La actualización no trae su huella de comprobación; no se instala.");
-        if (rel.Size < 100000 || rel.Size > 200L * 1024 * 1024) throw new UserException("El tamaño de la actualización no es normal; no se instala.");
+        if (rel.Sha256 == "") throw new UserException(L.T("La actualización no trae su huella de comprobación; no se instala."));
+        if (rel.Size < 100000 || rel.Size > 200L * 1024 * 1024) throw new UserException(L.T("El tamaño de la actualización no es normal; no se instala."));
         string self = Package.Self, neu = self + ".nuevo", old = self + ".viejo";
         try
         {
@@ -104,10 +104,10 @@ static class Updater
                 }
                 sha.TransformFinalBlock(buf, 0, 0);
                 if (done != rel.Size || string.Concat(sha.Hash.Select(b => b.ToString("x2"))) != rel.Sha256)
-                    throw new UserException("La actualización llegó incompleta o alterada; no se instala. Vuelve a intentarlo.");
+                    throw new UserException(L.T("La actualización llegó incompleta o alterada; no se instala. Vuelve a intentarlo."));
             }
             FileVersionInfo v = FileVersionInfo.GetVersionInfo(neu);
-            if (new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) != rel.Version) throw new UserException("El archivo publicado no corresponde a la versión " + rel.Version + "; no se instala.");
+            if (new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) != rel.Version) throw new UserException(L.T("El archivo publicado no corresponde a la versión ") + rel.Version + L.T("; no se instala."));
 
             Package.KeepProfile(neu); // si este exe trae un perfil, el nuevo también
             if (File.Exists(old)) File.Delete(old);
@@ -115,8 +115,8 @@ static class Updater
             try { File.Move(neu, self); }
             catch { File.Move(old, self); throw; }
         }
-        catch (UnauthorizedAccessException) { throw new UserException("No se puede escribir en la carpeta del launcher. Muévelo a otra (por ejemplo Documentos) o descarga la versión nueva a mano."); }
-        catch (WebException ex) { throw new UserException("No se pudo descargar la actualización: " + ex.Message); }
+        catch (UnauthorizedAccessException) { throw new UserException(L.T("No se puede escribir en la carpeta del launcher. Muévelo a otra (por ejemplo Documentos) o descarga la versión nueva a mano.")); }
+        catch (WebException ex) { throw new UserException(L.T("No se pudo descargar la actualización: ") + ex.Message); }
         finally { try { if (File.Exists(neu)) File.Delete(neu); } catch { } }
     }
 
