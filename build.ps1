@@ -1,7 +1,7 @@
 # Genera el launcher. En GitHub Actions usa -Deps (componentes oficiales de versions.json, sin el juego).
 # En tu PC, sin -Deps, usa el SMAPI instalado en tu Stardew y el WebView2 de Visual Studio. Requiere PowerShell 7 y un SDK de .NET.
 # La versión sale de VERSION y el repositorio de las actualizaciones, de REPO (dueño/nombre; vacío = sin actualizaciones).
-# Los mods no van aquí: se comparten desde el propio launcher con "Compartir perfil con amigos".
+# Los mods no van aquí: se comparten desde el propio launcher con "Compartir perfil".
 param([string]$Version, [string]$Out, [string]$Deps)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem

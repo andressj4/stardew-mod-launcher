@@ -7,8 +7,7 @@ To keep them somewhere else or on another drive: "SMAPI and Steam" tab > Mods an
 The language follows Windows; change it with the button next to "Profiles".
 
 1. Install Stardew Valley 1.6.15 or later from Steam and open it once.
-2. Open the launcher. If it includes a profile, it offers to install it.
-   If Windows doesn't recognize the app: "More info" > "Run anyway".
+2. Open the launcher. If Windows doesn't recognize the app: "More info" > "Run anyway".
 3. If you don't have SMAPI, the "SMAPI and Steam" tab opens: press "Install SMAPI".
 4. Choose a profile and press "Play". "No mods" opens the original game with your usual saves.
 
@@ -21,8 +20,9 @@ created, the mods they already have are enabled, and "Download all" takes them t
 To send changes, share a new code: it updates the same profile and keeps the saves. Mod settings are not
 included. Everyone needs the launcher.
 
-Sharing with the mods inside: "Share profile" > "Create launcher with the mods included". Bigger, but it
-includes the mods and your settings. Put the new .exe in the same folder as the old one.
+Sharing with the mods inside: "Share profile" > "Export with the mods (.zip)". Bigger, but it
+includes the mods and your settings. Your friend presses "Import .zip" (or drags it onto the launcher). Another zip of
+the same profile updates it and keeps the saves.
 
 More mods: "Browse Nexus Mods" opens Nexus inside the launcher. Log in and choose Files > Manual download
 (Slow download if free): it installs into the profile by itself. "Mod manager download" is for Vortex.
@@ -47,4 +47,4 @@ To remove it: "Put Steam back as it was" and delete the .exe, "Launcher datos" a
 %LOCALAPPDATA%\LauncherModsStardew.
 
 SMAPI is free software (LGPL v3): https://smapi.io
-Mods belong to their authors; don't publish .exe files that include them.
+Mods belong to their authors; don't publish .zip files that include them.

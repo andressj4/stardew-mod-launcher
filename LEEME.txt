@@ -7,8 +7,7 @@ Para guardarlos en otro sitio u otro disco: pestaña "SMAPI y Steam" > Mods y pe
 El idioma es el de Windows; se cambia con el botón junto a "Perfiles".
 
 1. Instala Stardew Valley 1.6.15 o superior desde Steam y ábrelo una vez.
-2. Abre el launcher. Si trae un perfil, ofrece instalarlo.
-   Si Windows no reconoce la aplicación: "Más información" > "Ejecutar de todas formas".
+2. Abre el launcher. Si Windows no reconoce la aplicación: "Más información" > "Ejecutar de todas formas".
 3. Si no tienes SMAPI, se abre la pestaña "SMAPI y Steam": pulsa "Instalar SMAPI".
 4. Elige un perfil y pulsa "Jugar". "Sin mods" abre el juego original con tus partidas de siempre.
 
@@ -21,8 +20,9 @@ que ya tenga y "Descargar todos" le lleva por los que falten. Para mandar cambio
 actualiza el mismo perfil y conserva las partidas. La configuración de cada mod no va en el código.
 Todos necesitan el launcher: basta con "Launcher Stardew.exe".
 
-Compartir con los mods dentro: "Compartir perfil" > "Crear launcher con los mods incluidos". Pesa más, pero
-incluye los mods y tu configuración. El .exe nuevo debe ir en la misma carpeta que el anterior.
+Compartir con los mods dentro: "Compartir perfil" > "Exportar con los mods (.zip)". Pesa más, pero
+incluye los mods y tu configuración. Tu amigo pulsa "Importar .zip" (o lo arrastra al launcher). Otro zip del mismo
+perfil lo actualiza y conserva las partidas.
 
 Más mods: "Buscar en Nexus Mods" abre Nexus dentro del launcher. Entra con tu cuenta y elige Files > Manual
 download (Slow download si es gratis): se instala solo en el perfil. "Mod manager download" es para Vortex.
@@ -46,4 +46,4 @@ de jugar. No se sincronizan con Steam Cloud. Para usar una normal: Partidas > "C
 Para quitarlo: "Dejar Steam como estaba" y borra el .exe, "Launcher datos" y %LOCALAPPDATA%\LauncherModsStardew.
 
 SMAPI es software libre (LGPL v3): https://smapi.io
-Los mods pertenecen a sus autores; no publiques en internet los .exe que los incluyan.
+Los mods pertenecen a sus autores; no publiques en internet los .zip que los incluyan.

@@ -7,7 +7,7 @@ Portable Windows launcher with mod profiles. A single `.exe`, in English and Spa
 **[Download the latest version](../../releases/latest)** · It tells you about new versions on start and updates itself with one click.
 
 - **Profiles** of mods with **separate saves** and backups, plus a **no mods** mode with your usual saves.
-- **Profile code**: a short text (Nexus ids and, only if it isn't the latest, the version) so your friends get the same mods.
+- **Profile code**: a short text (Nexus ids and, only if it isn't the latest, the version) so your friends get the same mods. Or a `.zip` with the mods inside.
 - **Nexus Mods** in a built-in window: use *Manual download* and the mod installs into the profile. It doesn't use the API or ask for keys.
 - **SMAPI** included, installed with one click, and optional, reversible Steam setup.
 - **English and Spanish**: it follows the Windows language and has a button to switch.

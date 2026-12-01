@@ -1,4 +1,4 @@
-// Perfiles compartibles: zip con perfil.txt + mods\, suelto o añadido al final de una copia del propio launcher.
+// Perfiles compartibles: zip con perfil.txt + mods\.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,70 +7,14 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 
-// Ventana de solo lectura sobre un tramo de un archivo.
-class SubStream : Stream
-{
-    readonly Stream s; readonly long start, len; long pos;
-    public SubStream(Stream s, long start, long len) { this.s = s; this.start = start; this.len = len; }
-    public override bool CanRead { get { return true; } }
-    public override bool CanSeek { get { return true; } }
-    public override bool CanWrite { get { return false; } }
-    public override long Length { get { return len; } }
-    public override long Position { get { return pos; } set { if (value < 0) throw new IOException(); pos = value; } }
-    public override int Read(byte[] b, int o, int n)
-    {
-        n = (int)Math.Max(0, Math.Min(n, len - pos));
-        if (n == 0) return 0;
-        s.Position = start + pos;
-        n = s.Read(b, o, n);
-        pos += n;
-        return n;
-    }
-    public override long Seek(long o, SeekOrigin w)
-    {
-        Position = w == SeekOrigin.Begin ? o : w == SeekOrigin.Current ? pos + o : len + o;
-        return pos;
-    }
-    public override void Flush() { }
-    public override void SetLength(long v) { throw new NotSupportedException(); }
-    public override void Write(byte[] b, int o, int n) { throw new NotSupportedException(); }
-    protected override void Dispose(bool d) { if (d) s.Dispose(); base.Dispose(d); }
-}
+class PackageInfo { public string Name, Id; public int Mods; }
 
-class PackageInfo { public string Name, Id, Stamp; public int Mods; }
-
-// Formato: [launcher.exe][zip][longitud del zip, 8 bytes][marca, 16 bytes]
 static class Package
 {
-    static readonly byte[] Mark = Encoding.ASCII.GetBytes("SDVLAUNCHPERFIL1");
-
     public static string Self { get { return Assembly.GetExecutingAssembly().Location; } }
 
-    static long ZipLength(FileStream f)
+    static PackageInfo Read(Stream zip)
     {
-        if (f.Length < 24) return 0;
-        byte[] b = new byte[24];
-        f.Position = f.Length - 24;
-        int n = 0, r;
-        while (n < 24 && (r = f.Read(b, n, 24 - n)) > 0) n += r;
-        if (!b.Skip(8).SequenceEqual(Mark)) return 0;
-        long len = BitConverter.ToInt64(b, 0);
-        return len > 0 && len <= f.Length - 24 ? len : 0;
-    }
-
-    // zip incluido en el exe, o null
-    public static Stream Embedded()
-    {
-        FileStream f = new FileStream(Self, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        long n = ZipLength(f);
-        if (n > 0) return new SubStream(f, f.Length - 24 - n, n);
-        f.Dispose();
-        return null;
-    }
-
-    public static PackageInfo Read(Stream zip)
-    {
-        if (zip == null) return null;
         try
         {
             using (ZipArchive z = new ZipArchive(zip, ZipArchiveMode.Read))
@@ -81,51 +25,17 @@ static class Package
                 using (StreamReader r = new StreamReader(e.Open(), Encoding.UTF8)) d = Fs.ParseInfo(r.ReadToEnd().Split('\n'));
                 if (Fs.Get(d, "nombre") == "" || Fs.Get(d, "paquete") == "") return null;
                 int mods = z.Entries.Select(x => x.FullName.Split('/')).Where(p => p.Length > 2 && p[0] == "mods").Select(p => p[1]).Distinct().Count();
-                return new PackageInfo { Name = Fs.Get(d, "nombre"), Id = Fs.Get(d, "paquete"), Stamp = Fs.Get(d, "sello"), Mods = mods };
+                return new PackageInfo { Name = Fs.Get(d, "nombre"), Id = Fs.Get(d, "paquete"), Mods = mods };
             }
         }
         catch (InvalidDataException) { return null; }
     }
 
+    // datos del perfil exportado, o null si no lo es
     public static PackageInfo ReadFile(string file)
     {
         if (!file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
         using (FileStream f = File.OpenRead(file)) return Read(f);
-    }
-
-    // Añade a otro exe base el perfil que trae este (para no perderlo al actualizar el launcher).
-    public static void KeepProfile(string exe)
-    {
-        using (FileStream me = new FileStream(Self, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        {
-            long n = ZipLength(me);
-            if (n == 0) return;
-            using (FileStream o = new FileStream(exe, FileMode.Append))
-            using (SubStream tail = new SubStream(me, me.Length - 24 - n, n + 24)) tail.CopyTo(o);
-        }
-    }
-
-    // Copia de este launcher (sin el perfil que pudiera traer) + zip.
-    public static void BuildExe(string zip, string exe)
-    {
-        if (Path.GetFullPath(exe).Equals(Self, StringComparison.OrdinalIgnoreCase)) throw new UserException(L.T("Elige otro nombre: ese archivo es el launcher que está abierto."));
-        string tmp = exe + ".tmp";
-        try
-        {
-            using (FileStream me = new FileStream(Self, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (FileStream z = File.OpenRead(zip))
-            using (FileStream o = File.Create(tmp))
-            {
-                long n = ZipLength(me), baseLen = n > 0 ? me.Length - 24 - n : me.Length;
-                using (SubStream b = new SubStream(me, 0, baseLen)) b.CopyTo(o);
-                z.CopyTo(o);
-                o.Write(BitConverter.GetBytes(z.Length), 0, 8);
-                o.Write(Mark, 0, 16);
-            }
-            if (File.Exists(exe)) File.Delete(exe);
-            File.Move(tmp, exe);
-        }
-        finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
 }
 
@@ -144,7 +54,7 @@ partial class Library
             using (ZipArchive zip = ZipFile.Open(tmp, ZipArchiveMode.Create))
             {
                 using (StreamWriter w = new StreamWriter(zip.CreateEntry("perfil.txt").Open(), new UTF8Encoding(false)))
-                    w.Write("nombre=" + p.Name + "\npaquete=" + p.PackageId + "\nsello=" + Guid.NewGuid().ToString("N") + "\n");
+                    w.Write("nombre=" + p.Name + "\npaquete=" + p.PackageId + "\n");
                 foreach (ModEntry m in on)
                 {
                     string dir = Fs.Long(Path.Combine(p.ModsDir, m.Folder));
@@ -156,13 +66,6 @@ partial class Library
             File.Move(tmp, zipFile);
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
-    }
-
-    public void Share(Profile p, string exe)
-    {
-        string zip = Path.Combine(Root, "_compartir.zip");
-        try { Export(p, zip); Package.BuildExe(zip, exe); }
-        finally { try { File.Delete(zip); } catch { } }
     }
 
     // Crea el perfil del paquete, o actualiza el que vino de una versión anterior del mismo paquete.
@@ -191,6 +94,7 @@ partial class Library
             // exactamente los mods del paquete; los demás del perfil se desactivan
             List<string> wanted = prof.Install(src, log);
             foreach (ModEntry m in prof.Mods.ToList()) if (!wanted.Contains(m.Folder, StringComparer.OrdinalIgnoreCase)) prof.Set(m.Folder, false);
+            ForgetList(prof); // si venía de un código, ahora manda el zip
             progress(100);
             return prof;
         }

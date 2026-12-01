@@ -391,7 +391,6 @@ partial class LauncherUi
         Add(m, L.T("Renombrar"), Rename);
         Add(m, L.T("Duplicar"), Duplicate);
         Add(m, L.T("Copiar código (lista de mods)"), ShareCode);
-        Add(m, L.T("Crear launcher con los mods incluidos (.exe)..."), Share);
         Add(m, L.T("Exportar con los mods (.zip)..."), Export);
         Sep(m);
         Add(m, L.T("Abrir carpeta de mods"), () => Open(p.ModsDir));

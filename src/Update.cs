@@ -109,7 +109,6 @@ static class Updater
             FileVersionInfo v = FileVersionInfo.GetVersionInfo(neu);
             if (new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) != rel.Version) throw new UserException(L.T("El archivo publicado no corresponde a la versión ") + rel.Version + L.T("; no se instala."));
 
-            Package.KeepProfile(neu); // si este exe trae un perfil, el nuevo también
             if (File.Exists(old)) File.Delete(old);
             File.Move(self, old); // Windows deja renombrar un exe en uso
             try { File.Move(neu, self); }

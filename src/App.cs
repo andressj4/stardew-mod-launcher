@@ -151,7 +151,7 @@ partial class LauncherUi
         Btn("LangBtn", SwitchLanguage).Content = L.En ? "Español" : "English"; // el idioma al que se cambia
         Btn("NewBtn", New); share = Btn("ShareBtn", () => { });
         share.Click += delegate { share.ContextMenu.PlacementTarget = share; share.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; share.ContextMenu.IsOpen = true; };
-        Item("ShareCode", ShareCode); Item("ShareExe", Share); Btn("UseCodeBtn", UseCode);
+        Item("ShareCode", ShareCode); Btn("UseCodeBtn", UseCode); Btn("ImportZipBtn", PickProfileZip);
         pendingBox = Ui.Find<Border>(W, "PendingBox"); pendingText = Ui.Find<TextBlock>(W, "PendingText"); pendingList = Ui.Find<StackPanel>(W, "PendingList");
         guide = Btn("GuideBtn", Guide); Btn("ForgetBtn", Forget);
         modsTab = Ui.Find<TabItem>(W, "ModsTab"); savesTab = Ui.Find<TabItem>(W, "SavesTab"); vanillaTab = Ui.Find<TabItem>(W, "VanillaTab"); setupTab = Ui.Find<TabItem>(W, "SetupTab");
@@ -192,7 +192,7 @@ partial class LauncherUi
         if (select == null) W.Loaded += delegate { FirstRun(); CheckLauncher(false); };
     }
 
-    // ---- arranque: perfil incluido, mods ya instalados, SMAPI ----
+    // ---- arranque: mods ya instalados, SMAPI ----
 
     // ---- versión nueva del launcher ----
 
@@ -227,25 +227,7 @@ partial class LauncherUi
     {
         try
         {
-            PackageInfo pi = Package.Read(Package.Embedded());
-            string seen = lib.Setting("sellos");
-            if (pi != null && !seen.Split(',').Contains(pi.Stamp))
-            {
-                Profile old = lib.Profiles.FirstOrDefault(p => p.PackageId == pi.Id);
-                if (Ui.Ask(W, old == null
-                    ? L.T("Este launcher trae el perfil \"") + pi.Name + L.T("\" con ") + pi.Mods + L.T(" mods.\n¿Instalarlo?")
-                    : L.T("Este launcher trae una versión nueva del perfil \"") + old.Name + "\" (" + pi.Mods + L.T(" mods).\n¿Actualizarlo? Tus partidas no cambian.")))
-                {
-                    Profile p = null;
-                    if (await Work(L.T("Instalando perfil..."), () => { using (Stream z = Package.Embedded()) p = lib.ImportProfile(z, Progress, delegate { }); }))
-                    {
-                        lib.Setting("sellos", (seen + "," + pi.Stamp).Trim(','));
-                        ShowProfiles(p.Id);
-                    }
-                }
-                else if (lib.Profiles.Count > 0) lib.Setting("sellos", (seen + "," + pi.Stamp).Trim(',')); // no volver a preguntar
-            }
-            else if (pi == null && lib.Profiles.Count == 0 && lib.Setting("preguntado") == "")
+            if (lib.Profiles.Count == 0 && lib.Setting("preguntado") == "")
             {
                 int n = await Task.Run(() => lib.GameModCount());
                 lib.Setting("preguntado", "1");
@@ -375,15 +357,6 @@ partial class LauncherUi
         });
         ShowSetup();
         if (ok) status.Text = on ? L.T("Steam configurado.") : L.T("Steam restaurado.");
-    }
-
-    async void Share()
-    {
-        Profile p = Cur;
-        Microsoft.Win32.SaveFileDialog d = new Microsoft.Win32.SaveFileDialog { Filter = "Launcher (*.exe)|*.exe", FileName = Fs.SafeName("Launcher Stardew - " + p.Name) + ".exe", Title = L.T("Crear launcher con este perfil") };
-        if (d.ShowDialog(W) != true) return;
-        if (await Work(L.T("Creando launcher para compartir..."), () => lib.Share(p, d.FileName)))
-            status.Text = L.T("Listo: ") + Path.GetFileName(d.FileName) + L.T(". Pásalo a tus amigos; al abrirlo les instala este perfil (sin tus partidas).");
     }
 
     Profile Cur { get { ListBoxItem i = profiles.SelectedItem as ListBoxItem; return i == null ? null : i.Tag as Profile; } }
@@ -847,21 +820,22 @@ partial class LauncherUi
     async Task<List<string>> AddTo(Profile p, string[] paths, string page = null)
     {
         List<string> added = new List<string>();
-        Profile imported = null;
+        // un perfil exportado crea (o actualiza) su propio perfil
+        List<string> zips = new List<string>();
+        if (!await Work(L.T("Leyendo archivo..."), () => zips = paths.Where(x => File.Exists(x) && Package.ReadFile(x) != null).ToList())) return added;
+        foreach (string z in zips) await ImportZip(z);
+        paths = paths.Except(zips).ToArray();
+        if (paths.Length == 0) return added;
         await Work(L.T("Añadiendo mods..."), () =>
         {
             foreach (string path in paths)
             {
-                // un perfil exportado crea su propio perfil
-                if (File.Exists(path) && Package.ReadFile(path) != null)
-                    using (Stream z = File.OpenRead(path)) { imported = lib.ImportProfile(z, delegate { }, delegate { }); continue; }
                 if (p == null) throw new UserException(L.T("Elige primero el perfil donde instalar los mods."));
                 List<string> now = lib.Add(p, path, delegate { });
                 added.AddRange(now);
                 lib.LearnPage(p, now, page ?? (File.Exists(path) ? Archive.NexusId(path) : null), File.Exists(path) ? Archive.NexusDate(path) : 0);
             }
         });
-        if (imported != null) { ShowProfiles(imported.Id); status.Text = L.T("Perfil importado: ") + imported.Name + "."; return added; }
         bool wasGuided = p != null && guided == p.Id; // al quedar completo, Reload lo apaga
         Reload();
         if (added.Count > 0) status.Text = L.T("Añadido: ") + string.Join(", ", added) + L.T(". Activado en ") + p.Name + ".";
@@ -885,7 +859,31 @@ partial class LauncherUi
         Profile p = Cur;
         Microsoft.Win32.SaveFileDialog d = new Microsoft.Win32.SaveFileDialog { Filter = "Zip (*.zip)|*.zip", FileName = Fs.SafeName(p.Name) + ".zip" };
         if (d.ShowDialog(W) != true) return;
-        if (await Work(L.T("Exportando perfil..."), () => lib.Export(p, d.FileName))) status.Text = L.T("Perfil exportado. Se importa con \"Añadir archivo\".");
+        if (await Work(L.T("Exportando perfil..."), () => lib.Export(p, d.FileName))) status.Text = L.T("Perfil exportado. Tus amigos lo abren con \"Importar .zip\".");
+    }
+
+    async void PickProfileZip()
+    {
+        Microsoft.Win32.OpenFileDialog d = new Microsoft.Win32.OpenFileDialog { Filter = "Zip (*.zip)|*.zip", Title = L.T("Importar perfil desde un .zip") };
+        if (d.ShowDialog(W) == true) await ImportZip(d.FileName);
+    }
+
+    async Task ImportZip(string file)
+    {
+        PackageInfo pi = null;
+        if (!await Work(L.T("Leyendo archivo..."), () =>
+        {
+            pi = Package.ReadFile(file);
+            if (pi == null) throw new UserException(L.T("Ese zip no es un perfil exportado. Si es un mod, usa \"Añadir archivo\"."));
+        })) return;
+        Profile old = lib.Profiles.FirstOrDefault(x => Library.SameId(x.PackageId, pi.Id)), p = null;
+        if (!Ui.Ask(W, old == null
+            ? L.T("Perfil \"") + pi.Name + L.T("\" con ") + pi.Mods + L.T(" mods.\n¿Importarlo?")
+            : L.T("Se actualizará el perfil \"") + old.Name + L.T("\" con los ") + pi.Mods + L.T(" mods del zip (los demás se desactivan; tus partidas no cambian).\n\n¿Continuar?"))) return;
+        if (!await Work(L.T("Instalando perfil..."), () => { using (Stream z = File.OpenRead(file)) p = lib.ImportProfile(z, Progress, delegate { }); })) { Reload(); return; }
+        ShowProfiles(p.Id);
+        modsTab.IsSelected = true;
+        status.Text = L.T("Perfil importado: ") + p.Name + ".";
     }
 
     void Import()
@@ -1088,7 +1086,6 @@ static class Cli
             case "copymod": get(b.Split('>')[1]).CopyFrom(get(a), get(a).Mods.First(m => m.Folder == b.Split('>')[0]), b.Split('>').Length > 2); break;
             case "bring": foreach (ModSource ms in lib.Missing(get(a)).Values.Where(x => x != null).ToList()) lib.Bring(get(a), ms); break;
             case "gamemods": log("perfil " + lib.ImportGameMods(a, log).Name); break;
-            case "share": lib.Share(get(a), b); break;
             case "code":
                 ShareNotes sn = new ShareNotes();
                 ShareDraft sd = lib.Draft(get(a));
@@ -1110,11 +1107,6 @@ static class Cli
             case "resetconfig": get(a).ResetConfig(b); break;
             case "modconfigs": log(string.Join(",", get(a).Configs(b).Select(Path.GetFileName))); break;
             case "pending": foreach (Pending x in lib.PendingOf(get(a))) log("pendiente " + x.Item.Show + " | pide " + (x.Item.Version != "" ? x.Item.Version : "última " + x.Item.Latest) + " | tiene " + (x.Have ?? "-") + " | nexus " + x.Item.NexusId + (x.Newer ? " | más nueva" : "")); break;
-            case "embedded":
-                PackageInfo pi = Package.Read(Package.Embedded());
-                log(pi == null ? "sin perfil" : pi.Name + " | " + pi.Mods + " mods");
-                break;
-            case "installembedded": using (Stream z = Package.Embedded()) log("perfil " + lib.ImportProfile(z, delegate { }, log).Name); break;
             case "importzip": using (Stream z = File.OpenRead(a)) log("perfil " + lib.ImportProfile(z, delegate { }, log).Name); break;
             case "move": lib.MoveStore(lib.StoreTarget(a), delegate { }); log("en " + lib.Root); break;
             case "usestore": lib.UseStore(lib.StoreTarget(a)); log("en " + lib.Root); break;
