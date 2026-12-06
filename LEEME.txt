@@ -41,7 +41,13 @@ Clic derecho en mods, partidas y perfiles abre su menú (activar, configurar, co
 Mayús se eligen varios. Borrar una partida desde el menú es definitivo.
 
 Partidas: cada perfil guarda las suyas en %APPDATA%\StardewValley\Perfiles, con copia de seguridad antes
-de jugar. No se sincronizan con Steam Cloud. Para usar una normal: Partidas > "Copiar una partida aquí".
+de jugar. No se sincronizan con Steam Cloud. Las del juego original se ven en "Sin mods" > Partidas.
+Para pasar partidas entre perfiles y "Sin mods": clic derecho > "Copiar a" o "Mover a", o arrástralas sobre el perfil.
+Si vienen de un perfil con mods, el launcher pregunta cómo pasarlas:
+  Smart: quita de la copia solo lo de los mods que el destino no tiene (objetos, cultivos, árboles, edificios,
+         animales y lugares); lo de los que sí tiene se queda.
+  Vanilla: quita todo lo de mods. Si el tipo de granja era de un mod, vuelve a la granja normal.
+La partida original no cambia; si la mueves, se aparta en %APPDATA%\StardewValley\Perfiles\_eliminados.
 
 Para quitarlo: "Dejar Steam como estaba" y borra el .exe, "Launcher datos" y %LOCALAPPDATA%\LauncherModsStardew.
 

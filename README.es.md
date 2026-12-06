@@ -7,6 +7,7 @@ Launcher portable para Windows con perfiles de mods. Un solo `.exe`, en español
 **[Descargar la última versión](../../releases/latest)** · Al abrirse avisa de versiones nuevas y se actualiza con un clic.
 
 - **Perfiles** de mods con **partidas separadas** y copias de seguridad, y un modo **sin mods** con las partidas de siempre.
+- **Pasar partidas** entre perfiles y el juego original, quitando si quieres lo de los mods que el destino no tiene (*Smart*) o todo lo de mods (*Vanilla*).
 - **Código de perfil**: un texto corto (ids de Nexus y, solo si no es la última, la versión) para que tus amigos tengan los mismos mods. O un `.zip` con los mods dentro.
 - **Nexus Mods** en una ventana integrada: descargas con *Manual download* y se instala en el perfil. No usa la API ni pide claves.
 - **SMAPI** incluido, con instalación en un clic, y configuración de Steam opcional y reversible.

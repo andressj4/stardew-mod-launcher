@@ -75,6 +75,32 @@ static class Ui
         if (d.ShowDialog() != true) return null;
         return box != null ? box.Text : list.SelectedItem;
     }
+
+    // Pregunta con botones propios. Devuelve el índice del pulsado, o -1 si se cierra o cancela (el último es "Cancelar").
+    public static int Choose(Window owner, string text, params string[] buttons)
+    {
+        Window d = new Window
+        {
+            Title = owner.Title, Owner = owner, Width = 480, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = owner.FontFamily, FontSize = 14, Background = owner.Background, Icon = owner.Icon
+        };
+        StackPanel p = new StackPanel { Margin = new Thickness(20) };
+        p.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 21 });
+        StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+        int chosen = -1;
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            int n = i;
+            bool cancel = i == buttons.Length - 1;
+            Button b = new Button { Content = buttons[i], IsDefault = i == 0, IsCancel = cancel, Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(8, 0, 0, 0) };
+            b.Click += delegate { chosen = cancel ? -1 : n; d.Close(); };
+            row.Children.Add(b);
+        }
+        p.Children.Add(row);
+        d.Content = p;
+        d.ShowDialog();
+        return chosen;
+    }
 }
 
 partial class LauncherUi
@@ -99,7 +125,7 @@ partial class LauncherUi
     bool installing;
     string guided; // perfil cuya descarga guiada está en marcha
     readonly Border busy;
-    readonly Button play, dup, ren, del;
+    readonly Button play, dup, ren, del, backupsBtn;
     readonly Border offer;
     readonly TextBlock offerText;
     readonly List<string> offers = new List<string>(); // descargas detectadas, pendientes de respuesta
@@ -167,13 +193,13 @@ partial class LauncherUi
         Button more = Btn("MoreBtn", () => { });
         more.Click += delegate { more.ContextMenu.PlacementTarget = more; more.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; more.ContextMenu.IsOpen = true; };
         Item("PageItem", OpenPage); Item("SetPageItem", SetPage); Item("RemoveBtn", RemoveHere); Item("AddDirBtn", AddDir); Item("ExportBtn", Export); Item("OpenModsBtn", () => Open(Cur.ModsDir));
-        Btn("OpenSavesBtn", () => Open(Cur.SavesDir)); Btn("BackupsBtn", () => Open(Cur.BackupsDir));
+        Btn("OpenSavesBtn", () => Open(Library.SavesOf(Cur))); backupsBtn = Btn("BackupsBtn", () => Open(Cur.BackupsDir));
         Btn("ImportBtn", Import);
         updateBox = Ui.Find<Border>(W, "UpdateBox"); updateText = Ui.Find<TextBlock>(W, "UpdateText"); versionText = Ui.Find<TextBlock>(W, "VersionText");
         Btn("UpdateNo", () => updateBox.Visibility = Visibility.Collapsed); Btn("UpdateYes", InstallUpdate); Btn("UpdateNotes", () => Nexus.Open(release.Page));
         Btn("UpdateCheckBtn", () => CheckLauncher(true)).IsEnabled = Updater.Repo != "";
         versionText.Text = L.T("Versión ") + Updater.Current + "." + (Updater.Repo != "" ? L.T(" Al abrirse comprueba si hay una nueva en github.com/") + Updater.Repo + "." : "");
-        vanilla.Text = L.T("Abre Stardew Valley original, sin SMAPI ni mods, con tus partidas de siempre.\n\nLas partidas de los perfiles con mods se guardan aparte, así que no aparecen aquí ni se mezclan.");
+        vanilla.Text = L.T("Abre Stardew Valley original, sin SMAPI ni mods, con tus partidas de siempre.\n\nLas partidas de los perfiles con mods se guardan aparte. En la pestaña Partidas puedes ver las del juego original y, con clic derecho, pasarlas a un perfil o traer aquí las de un perfil.");
         profiles.SelectionChanged += delegate { if (!loading) ShowProfile(); };
         W.DragOver += (s, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && !working ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         W.Drop += (s, e) => { string[] f = e.Data.GetData(DataFormats.FileDrop) as string[]; if (f != null && !working) AddPaths(f); };
@@ -676,7 +702,8 @@ partial class LauncherUi
             int n = p.Active.Count, k = Profile.ListSaves(p.SavesDir).Count;
             add(p.Name, n + (n == 1 ? " mod" : " mods") + " · " + k + (k == 1 ? L.T(" partida") : L.T(" partidas")) + (p.IsActive ? " · ● " + L.T("en uso") : ""), p);
         }
-        add(L.T("Sin mods"), L.T("Juego original"), null);
+        int v = Profile.ListSaves(Library.VanillaSaves).Count;
+        add(L.T("Sin mods"), L.T("Juego original") + " · " + v + (v == 1 ? L.T(" partida") : L.T(" partidas")), null);
         if (profiles.SelectedItem == null) profiles.SelectedIndex = select == "vanilla" ? profiles.Items.Count - 1 : 0;
         loading = false;
         if (!keepRight) ShowProfile();
@@ -688,13 +715,15 @@ partial class LauncherUi
     {
         Profile p = Cur;
         dup.IsEnabled = ren.IsEnabled = del.IsEnabled = share.IsEnabled = p != null;
-        modsTab.Visibility = savesTab.Visibility = p != null ? Visibility.Visible : Visibility.Collapsed;
+        modsTab.Visibility = p != null ? Visibility.Visible : Visibility.Collapsed;
+        backupsBtn.Visibility = p != null ? Visibility.Visible : Visibility.Collapsed;
         vanillaTab.Visibility = p == null ? Visibility.Visible : Visibility.Collapsed;
         TabItem sel = tabs.SelectedItem as TabItem;
         if (sel == null || sel.Visibility != Visibility.Visible) (p != null ? modsTab : vanillaTab).IsSelected = true;
         title.Text = p == null ? L.T("Sin mods") : p.Name;
         sub.Text = p == null ? L.T("Juego original") : L.T("Marca los mods que usará este perfil. También puedes arrastrar aquí archivos .zip, .7z o .rar.");
         status.Text = "";
+        ShowSaves(p);
         if (p == null) return;
 
         ShowPending(p);
@@ -742,8 +771,13 @@ partial class LauncherUi
         }
         if (sv != null) W.Dispatcher.BeginInvoke(new Action(() => sv.ScrollToVerticalOffset(at)), System.Windows.Threading.DispatcherPriority.Loaded);
 
+    }
+
+    // partidas del perfil, o las del juego sin mods
+    void ShowSaves(Profile p)
+    {
         saves.Items.Clear();
-        foreach (SaveInfo s in Profile.ListSaves(p.SavesDir))
+        foreach (SaveInfo s in Profile.ListSaves(Library.SavesOf(p)))
         {
             StackPanel sp = new StackPanel();
             sp.Children.Add(Ui.Text(s.Name, 14.5, Color.FromRgb(0x2E, 0x2A, 0x22), true));
@@ -751,6 +785,7 @@ partial class LauncherUi
             saves.Items.Add(new ListBoxItem { Content = sp, Tag = s });
         }
         noSaves.Visibility = saves.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        noSaves.Text = p == null ? L.T("No hay partidas del juego sin mods.") : L.T("Este perfil aún no tiene partidas. Crea una al jugar o copia una existente.");
     }
 
     Profile shown;
@@ -889,20 +924,19 @@ partial class LauncherUi
     void Import()
     {
         Profile p = Cur;
-        List<SaveItem> items = Profile.ListSaves(Library.VanillaSaves).Select(s => new SaveItem { Save = s, From = L.T("Sin mods") }).ToList();
+        List<SaveItem> items = p == null ? new List<SaveItem>() : Profile.ListSaves(Library.VanillaSaves).Select(s => new SaveItem { Save = s, From = L.T("Sin mods") }).ToList();
         foreach (Profile o in lib.Profiles)
-            if (o != p) items.AddRange(Profile.ListSaves(o.SavesDir).Select(s => new SaveItem { Save = s, From = o.Name }));
+            if (o != p) items.AddRange(Profile.ListSaves(o.SavesDir).Select(s => new SaveItem { Save = s, From = o.Name, Owner = o }));
         if (items.Count == 0) throw new UserException(L.T("No hay partidas que copiar."));
-        SaveItem it = Ui.Prompt(W, L.T("Copiar partida"), L.T("Se copia al perfil \"") + p.Name + L.T("\"; la original no cambia."), null, items) as SaveItem;
+        SaveItem it = Ui.Prompt(W, L.T("Copiar partida"), L.T("Se copia a \"") + (p == null ? L.T("Sin mods") : p.Name) + L.T("\"; la original no cambia."), null, items) as SaveItem;
         if (it == null) return;
-        lib.ImportSave(p, it.Save);
-        Reload();
-        tabs.SelectedIndex = 1;
+        savesTab.IsSelected = true;
+        SendSaves(new List<SaveInfo> { it.Save }, it.Owner, p, false);
     }
 
     class SaveItem
     {
-        public SaveInfo Save; public string From;
+        public SaveInfo Save; public string From; public Profile Owner;
         public override string ToString() { return Save.Name + "  (" + From + ", " + Save.Date.ToString("g") + ")"; }
     }
 
@@ -1098,6 +1132,14 @@ static class Cli
             case "usecode": ProfileCode pc = ProfileCode.Decode(File.ReadAllText(a)); lib.Describe(pc); log("perfil " + lib.ApplyCode(pc).Name); break;
             case "setpage": lib.SetPage(lib.AllMods.First(m => m.Folder == a), b); break;
             case "savecopy": lib.CopySave(Profile.ListSaves(get(a).SavesDir)[0], b == "vanilla" ? Path.Combine(lib.Root, "pruebavanilla") : get(b).SavesDir); break;
+            case "transfer": // a: perfil de origen o "vanilla"; b: destino:modo[:mover] (modo 0 tal cual, 1 smart, 2 vanilla)
+                {
+                    string[] q = b.Split(':');
+                    Profile fr = a == "vanilla" ? null : get(a), to = q[0] == "vanilla" ? null : get(q[0]);
+                    SaveCleaner c = lib.TransferSave(Profile.ListSaves(Library.SavesOf(fr))[0], fr, to, q.Length > 2, int.Parse(q[1]));
+                    log(c == null ? "pasada" : "quitado " + c.Removed + (c.FarmReset ? " granja normal" : ""));
+                    break;
+                }
             case "savemove": lib.MoveSave(Profile.ListSaves(get(a).SavesDir)[0], get(b).SavesDir); break;
             case "savedel": lib.DeleteSave(get(a), Profile.ListSaves(get(a).SavesDir)[0]); break;
             case "saveexport": lib.ExportSave(Profile.ListSaves(get(a).SavesDir)[0], b); break;

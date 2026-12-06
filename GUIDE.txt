@@ -41,7 +41,13 @@ Right-click mods, saves and profiles for their menu (enable, settings, copy, res
 to select several. Deleting a save from the menu is permanent.
 
 Saves: each profile keeps its own in %APPDATA%\StardewValley\Perfiles, backed up before playing. They are
-not synced with Steam Cloud. To use a normal one: Saves > "Copy a save here".
+not synced with Steam Cloud. The original game's saves are in "No mods" > Saves.
+To move saves between profiles and "No mods": right-click > "Copy to" or "Move to", or drag them onto the profile.
+If they come from a modded profile, the launcher asks how to send them:
+  Smart: removes from the copy only what belongs to mods the destination doesn't have (items, crops, trees,
+         buildings, animals and locations); what belongs to the ones it has stays.
+  Vanilla: removes everything from mods. If the farm type came from a mod, it goes back to the standard farm.
+The original save is not changed; if you move it, it is kept in %APPDATA%\StardewValley\Perfiles\_eliminados.
 
 To remove it: "Put Steam back as it was" and delete the .exe, "Launcher datos" and
 %LOCALAPPDATA%\LauncherModsStardew.

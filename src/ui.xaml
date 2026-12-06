@@ -122,6 +122,9 @@
             </Border>
           </DockPanel>
         </TabItem>
+        <TabItem x:Name="VanillaTab" Header="Juego original" Padding="18,6">
+          <TextBlock x:Name="VanillaText" TextWrapping="Wrap" Margin="4,14" FontSize="15" LineHeight="24"/>
+        </TabItem>
         <TabItem x:Name="SavesTab" Header="Partidas" Padding="18,6">
           <DockPanel>
             <WrapPanel DockPanel.Dock="Top" Margin="0,10,0,8">
@@ -136,9 +139,6 @@
               </Grid>
             </Border>
           </DockPanel>
-        </TabItem>
-        <TabItem x:Name="VanillaTab" Header="Juego original" Padding="18,6">
-          <TextBlock x:Name="VanillaText" TextWrapping="Wrap" Margin="4,14" FontSize="15" LineHeight="24"/>
         </TabItem>
         <TabItem x:Name="SetupTab" Header="SMAPI y Steam" Padding="18,6">
           <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">

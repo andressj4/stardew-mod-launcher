@@ -61,7 +61,7 @@ partial class Library
     {
         NotPlaying();
         string dir = Path.GetFullPath(s.Dir);
-        if (!Path.GetDirectoryName(dir).Equals(Path.GetFullPath(p.SavesDir), StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(dir);
+        if (!Path.GetDirectoryName(dir).Equals(Path.GetFullPath(SavesOf(p)), StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(dir);
         Fs.Delete(dir);
     }
 
@@ -91,8 +91,9 @@ partial class Library
                 .Select(d => new SaveInfo { Dir = d, Name = Regex.Replace(Path.GetFileName(d), @"_\d+$", "") }).ToList();
             if (found.Count == 0) throw new UserException(L.T("El zip no contiene ninguna partida."));
             foreach (SaveInfo s in found)
-                if (Directory.Exists(Path.Combine(p.SavesDir, Path.GetFileName(s.Dir)))) throw new UserException(L.T("Allí ya hay una partida \"") + s.Name + "\".");
-            foreach (SaveInfo s in found) CopySave(s, p.SavesDir);
+                if (Directory.Exists(Path.Combine(SavesOf(p), Path.GetFileName(s.Dir)))) throw new UserException(L.T("Allí ya hay una partida \"") + s.Name + "\".");
+            NotPlaying();
+            foreach (SaveInfo s in found) CopySave(s, SavesOf(p));
             return found.Select(s => s.Name).ToList();
         }
         catch (InvalidDataException) { throw new UserException(L.T("El zip está dañado o no es un zip.")); }

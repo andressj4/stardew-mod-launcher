@@ -245,14 +245,15 @@ partial class LauncherUi
         profiles.AllowDrop = true;
         ListBoxItem lit = null;
         Action off = () => { if (lit != null) { lit.ClearValue(Control.OpacityProperty); lit = null; } };
-        Func<DragEventArgs, Profile> target = e => { ListBoxItem i = ItemAt(e.OriginalSource); return i == null ? null : i.Tag as Profile; };
+        Func<DragEventArgs, ListBoxItem> target = e => ItemAt(e.OriginalSource);
         profiles.DragOver += (s, e) =>
         {
             off();
             e.Handled = true;
-            Profile p = target(e);
-            bool inner = e.Data.GetDataPresent(DragMods) || e.Data.GetDataPresent(DragSaves);
-            bool ok = !working && p != null && (inner ? p != Cur : e.Data.GetDataPresent(DataFormats.FileDrop));
+            ListBoxItem i = target(e);
+            Profile p = i == null ? null : i.Tag as Profile;
+            bool ok = !working && i != null && (e.Data.GetDataPresent(DragSaves) ? i != profiles.SelectedItem
+                : p != null && (e.Data.GetDataPresent(DragMods) ? p != Cur : e.Data.GetDataPresent(DataFormats.FileDrop)));
             e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
             if (ok) { lit = ItemAt(e.OriginalSource); lit.Opacity = 0.6; }
         };
@@ -261,16 +262,18 @@ partial class LauncherUi
         {
             off();
             e.Handled = true;
-            Profile p = target(e), from = Cur;
-            if (working || p == null) return;
+            ListBoxItem i = target(e);
+            Profile p = i == null ? null : i.Tag as Profile, from = Cur;
+            if (working || i == null) return;
             List<ModEntry> m = e.Data.GetData(DragMods) as List<ModEntry>;
             List<SaveInfo> v = e.Data.GetData(DragSaves) as List<SaveInfo>;
             string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
             // después de que termine el arrastre: los diálogos no deben abrirse dentro de él
             W.Dispatcher.BeginInvoke(new Action(() => Try(() =>
             {
-                if (m != null) { if (p != from) CopyMods(from, p, m); }
-                else if (v != null) { if (p != from) SendSaves(v, p, false); }
+                if (v != null) { if (p != from) SendSaves(v, from, p, false); }
+                else if (p == null) return;
+                else if (m != null) { if (p != from) CopyMods(from, p, m); }
                 else if (files != null) DropFiles(p, files);
             })));
         };
@@ -285,7 +288,6 @@ partial class LauncherUi
     void SaveMenu(ItemCollection m)
     {
         Profile p = Cur;
-        if (p == null) return;
         List<SaveInfo> sel = SelSaves;
         if (sel.Count > 0)
         {
@@ -293,11 +295,16 @@ partial class LauncherUi
             if (one != null) Add(m, L.T("Abrir carpeta"), () => Open(one.Dir));
             MenuItem copy = Add(m, N(L.T("Copiar a"), sel.Count), null), move = Add(m, N(L.T("Mover a"), sel.Count), null);
             foreach (Profile o in lib.Profiles)
-                if (o != p) { Profile d = o; Add(copy.Items, o.Name, () => SendSaves(sel, d, false)); Add(move.Items, o.Name, () => SendSaves(sel, d, true)); }
-            if (copy.Items.Count > 0) copy.Items.Add(new Separator());
-            Add(copy.Items, L.T("Sin mods"), () => SendSaves(sel, null, false));
-            move.IsEnabled = move.Items.Count > 0;
-            if (one != null)
+                if (o != p) { Profile d = o; Add(copy.Items, o.Name, () => SendSaves(sel, p, d, false)); Add(move.Items, o.Name, () => SendSaves(sel, p, d, true)); }
+            if (p != null)
+            {
+                if (copy.Items.Count > 0) { copy.Items.Add(new Separator()); move.Items.Add(new Separator()); }
+                Add(copy.Items, L.T("Sin mods"), () => SendSaves(sel, p, null, false));
+                Add(move.Items, L.T("Sin mods"), () => SendSaves(sel, p, null, true));
+            }
+            copy.IsEnabled = move.IsEnabled = copy.Items.Count > 0;
+            if (one != null && p == null) Add(m, L.T("Exportar (.zip)..."), () => ExportSave(one));
+            if (one != null && p != null)
             {
                 Add(m, L.T("Exportar (.zip)..."), () => ExportSave(one));
                 Sep(m);
@@ -311,22 +318,42 @@ partial class LauncherUi
         }
         Add(m, L.T("Copiar una partida aquí"), Import);
         Add(m, L.T("Importar partida (.zip)..."), ImportSaveZip);
-        Add(m, L.T("Crear copia de seguridad ahora"), BackupNow, saves.Items.Count > 0);
-        if (sel.Count == 0) Add(m, L.T("Abrir carpeta"), () => Open(p.SavesDir));
-        Add(m, L.T("Ver copias de seguridad"), () => Open(p.BackupsDir));
+        if (p != null) Add(m, L.T("Crear copia de seguridad ahora"), BackupNow, saves.Items.Count > 0);
+        if (sel.Count == 0) Add(m, L.T("Abrir carpeta"), () => Open(Library.SavesOf(p)));
+        if (p != null) Add(m, L.T("Ver copias de seguridad"), () => Open(p.BackupsDir));
     }
 
     static string Names(List<SaveInfo> l) { return string.Join(", ", l.Select(s => s.Name)); }
 
-    async void SendSaves(List<SaveInfo> list, Profile to, bool move)
+    // Pasa partidas de un perfil (o del juego sin mods, from == null) a otro. Si vienen de un perfil con mods, ofrece vanillizarlas.
+    async void SendSaves(List<SaveInfo> list, Profile from, Profile to, bool move)
     {
-        // los mods guardan cosas en la partida que el juego original no conoce
-        if (to == null && !Ui.Ask(W, L.T("Una partida jugada con mods puede perder objetos o no abrir en el juego original.\nSe copia; la de este perfil no cambia. ¿Continuar?"))) return;
-        string dir = to == null ? Library.VanillaSaves : to.SavesDir, name = to == null ? L.T("Sin mods") : to.Name;
-        if (move && !Ui.Ask(W, L.T("¿Mover a ") + "\"" + name + "\"?\n" + Names(list))) return;
-        bool ok = await Work(move ? L.T("Moviendo partida...") : L.T("Copiando partida..."), () => { foreach (SaveInfo s in list) if (move) lib.MoveSave(s, dir); else lib.CopySave(s, dir); });
+        if (from == to) return;
+        string name = to == null ? L.T("Sin mods") : to.Name;
+        int mode = 0; // 0 tal cual (viene del juego sin mods), 1 smart, 2 vanilla
+        if (from != null)
+        {
+            int r = Ui.Choose(W, L.T("¿Cómo pasar ") + Names(list) + L.T(" a \"") + name + "\"?\n\n"
+                + (to == null
+                    ? L.T("Smart y Vanilla: se quita de la copia todo lo que añadieron los mods (objetos, cultivos, árboles, edificios, animales y lugares). El juego original no los tiene.")
+                    : L.T("Smart: se quita solo lo de los mods que \"") + name + L.T("\" no tiene activos; lo de los que sí tiene se conserva.\nVanilla: se quita todo lo de mods."))
+                + L.T("\n\nLa partida original no cambia."), "Smart", "Vanilla", L.T("Cancelar"));
+            if (r < 0) return;
+            mode = r + 1;
+        }
+        bool clean = mode > 0;
+        if (move && !Ui.Ask(W, L.T("¿Mover a ") + "\"" + name + "\"?\n" + Names(list) + (clean ? L.T("\n\nLa original no se borra: se aparta en\n") + System.IO.Path.Combine(Library.SavesRoot, "_eliminados") : ""))) return;
+        int removed = 0; bool farm = false;
+        bool ok = await Work(move ? L.T("Moviendo partida...") : L.T("Copiando partida..."), () =>
+        {
+            foreach (SaveInfo s in list)
+            {
+                SaveCleaner c = lib.TransferSave(s, from, to, move, mode);
+                if (c != null) { removed += c.Removed; farm |= c.FarmReset; }
+            }
+        });
         Reload();
-        if (ok) status.Text = (move ? L.T("Movida a ") : L.T("Copiado a ")) + name + ".";
+        if (ok) status.Text = (move ? L.T("Movida a ") : L.T("Copiado a ")) + name + "." + (clean ? L.T(" Vanillizada: se quitaron ") + removed + L.T(" cosas de mods.") + (farm ? L.T(" El tipo de granja era de un mod: vuelve a la granja normal.") : "") : "");
     }
 
     async void ExportSave(SaveInfo s)
