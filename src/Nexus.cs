@@ -66,7 +66,11 @@ static class Nexus
         {
             Dictionary<string, object> o = new Dictionary<string, object>();
             o["id"] = m.Id;
-            if (m.UpdateKeys.Count > 0) o["updateKeys"] = m.UpdateKeys;
+            // si el manifest no dice su página de Nexus pero el launcher la conoce, se usa esa
+            List<string> keys = m.UpdateKeys.ToList();
+            string page;
+            if (m.Id != null && !keys.Any(k => Regex.IsMatch(k, @"^\s*nexus\s*:", RegexOptions.IgnoreCase)) && Pages.TryGetValue(m.Id, out page)) keys.Add("Nexus:" + page);
+            if (keys.Count > 0) o["updateKeys"] = keys;
             if (!string.IsNullOrEmpty(m.Version)) o["installedVersion"] = m.Version;
             return o;
         }).ToList();
