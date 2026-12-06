@@ -754,7 +754,7 @@ partial class LauncherUi
             row.Children.Add(c);
             StackPanel s = new StackPanel();
             Nexus.Update up;
-            if (updatesFor == p.Id && updates.TryGetValue(m.Folder, out up) && ModEntry.CompareVersions(up.Version, m.Version) != 0)
+            if (updatesFor == p.Id && updates.TryGetValue(m.Folder, out up) && !m.IsVersion(up.Version))
             {
                 string url = up.Url;
                 Button b = new Button { Content = L.T("Actualizar a ") + up.Version, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4) };
@@ -762,7 +762,7 @@ partial class LauncherUi
                 DockPanel.SetDock(b, Dock.Right);
                 row.Children.Add(b);
             }
-            s.Children.Add(Ui.Text(m.Title + "  " + m.Version, 14.5, Color.FromRgb(0x2E, 0x2A, 0x22), true));
+            s.Children.Add(Ui.Text(m.Title + "  " + m.ShownVersion, 14.5, Color.FromRgb(0x2E, 0x2A, 0x22), true));
             TextBlock d = Ui.Text((m.Author == "" ? "" : m.Author + " — ") + m.Description.Replace("\n", " "), 12.5, Color.FromRgb(0x6A, 0x62, 0x50), false);
             d.ToolTip = m.Description;
             s.Children.Add(d);
@@ -868,7 +868,8 @@ partial class LauncherUi
                 if (p == null) throw new UserException(L.T("Elige primero el perfil donde instalar los mods."));
                 List<string> now = lib.Add(p, path, delegate { });
                 added.AddRange(now);
-                lib.LearnPage(p, now, page ?? (File.Exists(path) ? Archive.NexusId(path) : null), File.Exists(path) ? Archive.NexusDate(path) : 0);
+                string nx = page ?? (File.Exists(path) ? Archive.NexusId(path) : null);
+                lib.LearnPage(p, now, nx, File.Exists(path) ? Archive.NexusDate(path) : 0, File.Exists(path) ? Archive.NexusVersion(path, nx) : null);
             }
         });
         bool wasGuided = p != null && guided == p.Id; // al quedar completo, Reload lo apaga
@@ -1106,7 +1107,7 @@ static class Cli
         switch (cmd)
         {
             case "list":
-                foreach (Profile p in lib.Profiles) log("perfil " + p.Name + " | " + string.Join(",", p.Mods.Select(m => (p.IsOn(m.Folder) ? "" : "-") + m.Folder + " " + m.Version)) + " | partidas: " + string.Join(",", Profile.ListSaves(p.SavesDir).Select(s => s.Name)) + " | id " + p.Id);
+                foreach (Profile p in lib.Profiles) log("perfil " + p.Name + " | " + string.Join(",", p.Mods.Select(m => (p.IsOn(m.Folder) ? "" : "-") + m.Folder + " " + m.ShownVersion)) + " | partidas: " + string.Join(",", Profile.ListSaves(p.SavesDir).Select(s => s.Name)) + " | id " + p.Id);
                 break;
             case "new": lib.Create(a); break;
             case "dup": lib.Duplicate(get(a), b, true); break;
@@ -1114,7 +1115,14 @@ static class Cli
             case "delete": lib.Delete(get(a)); break;
             case "on": get(a).Set(b, true); break;
             case "off": get(a).Set(b, false); break;
-            case "add": foreach (string f in lib.Add(get(a), b, log)) log("añadido " + f); break;
+            case "add":
+                {
+                    List<string> now = lib.Add(get(a), b, log);
+                    string nx = File.Exists(b) ? Archive.NexusId(b) : null;
+                    lib.LearnPage(get(a), now, nx, File.Exists(b) ? Archive.NexusDate(b) : 0, File.Exists(b) ? Archive.NexusVersion(b, nx) : null);
+                    foreach (string f in now) log("añadido " + f);
+                    break;
+                }
             case "removeall": lib.RemoveEverywhere(get(a).Mods.Where(m => b.Split(',').Contains(m.Folder)).ToList()); break;
             case "removemod": get(a).Remove(b); break;
             case "copymod": get(b.Split('>')[1]).CopyFrom(get(a), get(a).Mods.First(m => m.Folder == b.Split('>')[0]), b.Split('>').Length > 2); break;

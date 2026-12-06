@@ -198,11 +198,7 @@ partial class Library
 {
     public static bool SameId(string a, string b) { return !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && a.Length >= 8 && b.Length >= 8 && a.Substring(0, 8) == b.Substring(0, 8); }
 
-    static bool SameVersion(string a, string b)
-    {
-        Func<string, string> pre = v => v.Contains("-") ? v.Substring(v.IndexOf('-')).ToLowerInvariant() : "";
-        return ModEntry.CompareVersions(a, b) == 0 && pre(a) == pre(b);
-    }
+    static bool SameVersion(string a, string b) { return ModEntry.SameVersion(a, b); }
 
     static Manifest Fake(string nexus) { Manifest m = new Manifest { Id = "FAKE.Nexus." + nexus, Version = "" }; m.UpdateKeys.Add("Nexus:" + nexus); return m; }
 
@@ -257,9 +253,9 @@ partial class Library
                 continue;
             }
             if (c.Items.Any(i => i.NexusId == x.Value)) continue; // varias carpetas de la misma página
-            bool known = d.Latest.TryGetValue(x.Value, out top), isLast = known ? m.Parts.Any(q => SameVersion(q.Version, top)) : IsLastOnPage(m, x.Value);
-            if (!isLast) notes.Fixed.Add(m.Title + " " + m.Version + (known ? L.T(" (la última es ") + top + ")" : L.T(" (no se pudo saber si es la última)")));
-            c.Items.Add(new CodeItem { NexusId = x.Value, Version = isLast ? "" : CodeItem.Clean(m.Version, 40) });
+            bool known = d.Latest.TryGetValue(x.Value, out top), isLast = known ? m.IsVersion(top) || (m.Downloaded == "" && m.Parts.Any(q => SameVersion(q.Version, top))) : IsLastOnPage(m, x.Value);
+            if (!isLast) notes.Fixed.Add(m.Title + " " + m.ShownVersion + (known ? L.T(" (la última es ") + top + ")" : L.T(" (no se pudo saber si es la última)")));
+            c.Items.Add(new CodeItem { NexusId = x.Value, Version = isLast ? "" : CodeItem.Clean(m.ShownVersion, 40) });
         }
         return c.Encode();
     }
@@ -327,7 +323,7 @@ partial class Library
         if (nexus == null || fileDate == 0 || !PagesInfo.TryGetValue(nexus, out i) || i.MainDate == 0 || fileDate < i.MainDate) return;
         ModEntry m = p.Mods.FirstOrDefault(x => added.Contains(x.Folder) && Nexus.IdOf(x) == nexus);
         if (m == null) return;
-        i.Installed = CodeItem.Clean(m.Version, 40);
+        i.Installed = CodeItem.Clean(m.ShownVersion, 40);
         SavePages();
     }
 
@@ -335,6 +331,7 @@ partial class Library
     {
         PageInfo i;
         if (!PagesInfo.TryGetValue(nexus, out i) || i.Seen < DateTime.UtcNow.AddDays(-2)) return false;
+        if (m.Downloaded != "") return m.IsVersion(i.Version) || m.Downloaded == i.Installed;
         return m.Parts.Any(x => x.Version != "" && (SameVersion(x.Version, i.Version) || x.Version == i.Installed
             || Regex.IsMatch(i.MainName, @"(?<![\d.])v?" + Regex.Escape(x.Version) + @"(?![\d.]*\d)", RegexOptions.IgnoreCase)));
     }
@@ -388,10 +385,10 @@ partial class Library
             if (i.Title == "" && i.NexusId != "") i.Title = NameOf(i.NexusId);
             ModEntry m = p.Mods.FirstOrDefault(x => Is(x, i));
             if (m == null) { r.Add(new Pending { Item = i }); continue; }
-            if (i.Want == "" || m.Parts.Any(x => SameVersion(x.Version, i.Want))) continue;
-            int cmp = ModEntry.CompareVersions(m.Version, i.Want);
+            if (i.Want == "" || m.IsVersion(i.Want) || (m.Downloaded == "" && m.Parts.Any(x => SameVersion(x.Version, i.Want)))) continue;
+            int cmp = ModEntry.CompareVersions(m.ShownVersion, i.Want);
             if (cmp > 0 && i.Version == "") continue; // pide la última y ya se tiene algo más nuevo
-            r.Add(new Pending { Item = i, Have = m.Version, Newer = cmp > 0 });
+            r.Add(new Pending { Item = i, Have = m.ShownVersion, Newer = cmp > 0 });
         }
         return r;
     }
@@ -404,12 +401,25 @@ partial class Library
     }
 
     // Recuerda la página de la que se bajó un mod cuyo manifest no la indica (o indica otra) y que el perfil esperaba.
-    public void LearnPage(Profile p, List<string> added, string nexus, long fileDate)
+    public void LearnPage(Profile p, List<string> added, string nexus, long fileDate, string fileVersion = null)
     {
         if (nexus == null) return;
         foreach (ModEntry m in p.Mods.Where(m => added.Contains(m.Folder) && Nexus.IdOf(m) == null)) SetPage(m, nexus);
         if (added.Count > 0 && PendingOf(p).Any(x => x.Have == null && x.Item.NexusId == nexus))
             SetPage(p.Mods.First(m => added.Contains(m.Folder)), nexus);
+        // la versión que dice Nexus del archivo bajado, por si su manifest dice otra
+        if (fileVersion != null)
+        {
+            PageInfo i;
+            if (PagesInfo.TryGetValue(nexus, out i) && ModEntry.Slug(i.Version) == ModEntry.Slug(fileVersion)) fileVersion = i.Version;
+            foreach (ModEntry m in p.Mods.Where(m => added.Contains(m.Folder) && Nexus.IdOf(m) == nexus)) SetDownloaded(p, m, fileVersion);
+        }
         NoteInstalled(p, added, nexus, fileDate);
+    }
+
+    public void SetDownloaded(Profile p, ModEntry m, string version)
+    {
+        string dir = p.ModDir(m.Folder);
+        if (dir != null) m.SetDownloaded(dir, version);
     }
 }

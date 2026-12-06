@@ -166,6 +166,14 @@ static class Archive
         return m.Success ? m.Groups[1].Value : null;
     }
 
+    // versión del archivo según su nombre de Nexus ("Mod-1234-1-3-0-1764904560.zip" -> "1.3.0"), o null
+    public static string NexusVersion(string file, string nexus)
+    {
+        if (nexus == null) return null;
+        Match m = Regex.Match(Path.GetFileNameWithoutExtension(file), "-" + Regex.Escape(nexus) + @"-([A-Za-z0-9][\w-]*?)-\d{9,12}(\s*\(\d+\))?$");
+        return m.Success ? Regex.Replace(m.Groups[1].Value, @"(?<=\d)-(?=\d)", ".") : null;
+    }
+
     // fecha del archivo en Nexus, que va al final de su nombre (0 si no está)
     public static long NexusDate(string file)
     {

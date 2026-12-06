@@ -233,7 +233,40 @@ class ModEntry
     public List<Manifest> Parts = new List<Manifest>();
 
     public string Title { get { return Parts.Count == 1 ? Parts[0].Name : Folder; } }
-    public string Version { get { return Parts.Select(p => p.Version).FirstOrDefault() ?? ""; } }
+    // la del mod principal (el que dice su página de Nexus), no la del primer paquete que aparezca
+    public string Version
+    {
+        get
+        {
+            Manifest main = Parts.FirstOrDefault(p => p.UpdateKeys.Any(k => Regex.IsMatch(k, @"^\s*nexus\s*:", RegexOptions.IgnoreCase))) ?? Parts.FirstOrDefault();
+            return main == null ? "" : main.Version ?? "";
+        }
+    }
+
+    // Versión del archivo de Nexus que se instaló, cuando su manifest dice otra (el autor no lo actualizó). "" si no se sabe.
+    public string Downloaded = "";
+    public const string Marker = "launcher-version.txt";
+    string Fingerprint { get { return string.Join(",", Parts.Select(p => p.Id + "@" + p.Version)); } }
+    public string ShownVersion { get { return Downloaded != "" ? Downloaded : Version; } }
+    public static string Slug(string v) { return Regex.Replace((v ?? "").ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-'); }
+
+    // ¿es esta la versión instalada?
+    public bool IsVersion(string v)
+    {
+        if (Downloaded != "") return Slug(v) == Slug(Downloaded);
+        return Parts.Any(p => Slug(p.Version) == Slug(v) || SameVersion(p.Version, v));
+    }
+
+    // Anota en la carpeta del mod qué versión de Nexus es; viaja con el mod al copiarlo a otro perfil.
+    public void SetDownloaded(string dir, string v)
+    {
+        string f = Fs.Long(Path.Combine(dir, Marker));
+        if (File.Exists(f)) File.Delete(f); // borrar y crear: puede estar enlazado con el de otro perfil
+        Downloaded = "";
+        if (string.IsNullOrEmpty(v) || Parts.Any(p => Slug(p.Version) == Slug(v))) return; // el manifest ya lo dice
+        File.WriteAllLines(f, new[] { "version=" + CodeItem.Clean(v, 40), "manifest=" + Fingerprint }, Encoding.UTF8);
+        Downloaded = CodeItem.Clean(v, 40);
+    }
     public string Author { get { return Parts.Select(p => p.Author).FirstOrDefault() ?? ""; } }
     public string Description { get { return Parts.Select(p => p.Description).OrderByDescending(d => d.Length).FirstOrDefault() ?? ""; } }
 
@@ -247,7 +280,11 @@ class ModEntry
             Manifest x = Manifest.Read(Path.Combine(d, "manifest.json"));
             if (x != null) m.Parts.Add(x);
         }
-        return m.Parts.Count > 0 ? m : null;
+        if (m.Parts.Count == 0) return null;
+        // si el manifest cambió desde que se anotó (se instaló otra cosa encima), la nota ya no vale
+        Dictionary<string, string> note = Fs.ReadInfo(Path.Combine(Fs.Long(dir), Marker));
+        if (Fs.Get(note, "manifest") == m.Fingerprint) m.Downloaded = Fs.Get(note, "version") ?? "";
+        return m;
     }
 
     // carpetas con manifest.json bajo dir (dir incluido)
@@ -256,6 +293,13 @@ class ModEntry
         if (File.Exists(Path.Combine(dir, "manifest.json"))) { found.Add(dir); return; }
         foreach (string sub in Directory.GetDirectories(dir))
             if (!Path.GetFileName(sub).StartsWith(".")) Find(sub, found);
+    }
+
+    // mismos números y mismo sufijo ("1.2" = "1.2.0", pero "2.0.2-unofficial.18" no es "2.0.2-unofficial.19")
+    public static bool SameVersion(string a, string b)
+    {
+        Func<string, string> pre = v => v.Contains("-") ? v.Substring(v.IndexOf('-')).ToLowerInvariant() : "";
+        return CompareVersions(a ?? "", b ?? "") == 0 && pre(a ?? "") == pre(b ?? "");
     }
 
     public static int CompareVersions(string a, string b)
@@ -527,7 +571,7 @@ partial class Library
         foreach (Nexus.Update u in all.Where(u => !string.IsNullOrEmpty(u.Version)))
         {
             ModEntry m = p.Mods.FirstOrDefault(e => e.Parts.Any(x => x.Id.Equals(u.Id, StringComparison.OrdinalIgnoreCase)));
-            if (m != null && !d.ContainsKey(m.Folder)) d[m.Folder] = u;
+            if (m != null && !d.ContainsKey(m.Folder) && !m.IsVersion(u.Version)) d[m.Folder] = u;
         }
         return d;
     }

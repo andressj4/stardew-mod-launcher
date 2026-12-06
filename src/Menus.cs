@@ -99,7 +99,13 @@ partial class LauncherUi
         if (one != null)
         {
             Nexus.Update up;
-            if (updatesFor == p.Id && updates.TryGetValue(one.Folder, out up) && ModEntry.CompareVersions(up.Version, one.Version) != 0) { string u = up.Url; Add(m, L.T("Actualizar a ") + up.Version, () => Browse(u)); }
+            if (updatesFor == p.Id && updates.TryGetValue(one.Folder, out up) && !one.IsVersion(up.Version))
+            {
+                string u = up.Url, v = up.Version;
+                Add(m, L.T("Actualizar a ") + v, () => Browse(u));
+                // el manifest del mod no dice la versión que se bajó: se anota a mano
+                Add(m, L.T("Ya tengo la ") + v, () => HaveVersion(p, one, v));
+            }
             Add(m, L.T("Ver página en Nexus"), OpenPage, Nexus.PageOf(one) != null);
             Add(m, L.T("Indicar página de Nexus..."), SetPage);
             Sep(m);
@@ -111,6 +117,14 @@ partial class LauncherUi
         Sep(m);
         Add(m, N(L.T("Quitar de este perfil"), sel.Count), RemoveHere);
         Add(m, N(L.T("Eliminar de todos los perfiles"), sel.Count), RemoveEverywhere);
+    }
+
+    async void HaveVersion(Profile p, ModEntry m, string v)
+    {
+        if (!await Work(L.T("Guardando..."), () => lib.SetDownloaded(p, m, v))) return;
+        updates.Remove(m.Folder);
+        Reload();
+        status.Text = m.Title + ": " + L.T("versión ") + v + ".";
     }
 
     async void SetAll(List<ModEntry> list, bool on)
