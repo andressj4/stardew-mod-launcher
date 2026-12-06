@@ -98,6 +98,7 @@
                   <MenuItem x:Name="SetPageItem" Header="Indicar la página de Nexus del mod seleccionado..."/>
                   <MenuItem x:Name="RemoveBtn" Header="Quitar de este perfil los mods seleccionados"/>
                   <Separator/>
+                  <MenuItem x:Name="CopyAllItem" Header="Copiar todos los mods a otro perfil"/>
                   <MenuItem x:Name="AddDirBtn" Header="Añadir carpeta de mods..."/>
                   <MenuItem x:Name="GameModsItem" Header="Traer los mods de la carpeta del juego"/>
                   <MenuItem x:Name="OpenModsBtn" Header="Abrir carpeta de mods"/>

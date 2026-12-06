@@ -71,6 +71,7 @@ static class L
         { "Quitar de este perfil los mods seleccionados", "Remove the selected mods from this profile" },
         { "Este perfil aún no tiene mods. Búscalos en Nexus, añade un archivo o arrástralos desde otro perfil.", "This profile has no mods yet. Find them on Nexus, add a file or drag them from another profile." },
         { "Copiar a otro perfil", "Copy to another profile" },
+        { "Copiar todos los mods a otro perfil", "Copy all mods to another profile" },
         { "Nuevo perfil...", "New profile..." },
         { "\" ya tiene estos mods; se reemplazarán con su configuración:\n", "\" already has these mods; they and their settings will be replaced:\n" },
         { "Mods copiados", "Mods copied" },

@@ -148,10 +148,25 @@ partial class LauncherUi
             {
                 W.Dispatcher.BeginInvoke(new Action(() => busyText.Text = L.T("Copiando mods...") + " " + (++n) + "/" + list.Count));
                 to.CopyFrom(from, x, true);
+                if (!from.IsOn(x.Folder)) to.Set(x.Folder, false); // si estaba desactivado, sigue así
             }
         });
         Reload();
         if (ok) status.Text = N(L.T("Mods copiados"), list.Count) + ": " + to.Name + ".";
+    }
+
+    // "Más" > copiar todos los mods del perfil (salvo los que trae SMAPI) a otro perfil
+    MenuItem copyAll;
+    void FillCopyAll()
+    {
+        copyAll.Items.Clear();
+        Profile p = Cur;
+        List<ModEntry> all = p == null ? new List<ModEntry>() : p.Mods.Where(x => !x.Parts.All(q => q.Id.StartsWith("SMAPI.", StringComparison.OrdinalIgnoreCase))).ToList();
+        copyAll.IsEnabled = all.Count > 0;
+        if (all.Count == 0) return;
+        foreach (Profile o in lib.Profiles) if (o != p) { Profile dst = o; Add(copyAll.Items, o.Name, () => CopyMods(p, dst, all)); }
+        if (copyAll.Items.Count > 0) copyAll.Items.Add(new Separator());
+        Add(copyAll.Items, L.T("Nuevo perfil..."), () => CopyToNew(p, all));
     }
 
     async void CopyToNew(Profile from, List<ModEntry> list)

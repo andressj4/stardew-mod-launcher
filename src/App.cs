@@ -191,7 +191,8 @@ partial class LauncherUi
         offer = Ui.Find<Border>(W, "Offer"); offerText = Ui.Find<TextBlock>(W, "OfferText");
         Btn("OfferYes", AcceptOffer); Btn("OfferNo", () => { offers.RemoveAt(0); ShowOffer(); });
         Button more = Btn("MoreBtn", () => { });
-        more.Click += delegate { more.ContextMenu.PlacementTarget = more; more.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; more.ContextMenu.IsOpen = true; };
+        copyAll = Ui.Find<MenuItem>(W, "CopyAllItem");
+        more.Click += delegate { FillCopyAll(); more.ContextMenu.PlacementTarget = more; more.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; more.ContextMenu.IsOpen = true; };
         Item("PageItem", OpenPage); Item("SetPageItem", SetPage); Item("RemoveBtn", RemoveHere); Item("AddDirBtn", AddDir); Item("ExportBtn", Export); Item("OpenModsBtn", () => Open(Cur.ModsDir));
         Btn("OpenSavesBtn", () => Open(Library.SavesOf(Cur))); backupsBtn = Btn("BackupsBtn", () => Open(Cur.BackupsDir));
         Btn("ImportBtn", Import);
