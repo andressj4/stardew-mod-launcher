@@ -180,9 +180,13 @@ partial class LauncherUi
         RoutedEventHandler hiding = delegate { try { lib.Setting("ocultar", hideBox.IsChecked == true ? "1" : ""); } catch (Exception ex) { Ui.Error(W, ex); } };
         hideBox.Checked += hiding;
         hideBox.Unchecked += hiding;
+        // son excluyentes: marcar una bloquea la otra
         hideBox.IsEnabled = closeBox.IsChecked != true;
+        closeBox.IsEnabled = hideBox.IsChecked != true;
         closeBox.Checked += delegate { hideBox.IsEnabled = false; };
         closeBox.Unchecked += delegate { hideBox.IsEnabled = true; };
+        hideBox.Checked += delegate { closeBox.IsEnabled = false; };
+        hideBox.Unchecked += delegate { closeBox.IsEnabled = true; };
         Btn("LangBtn", SwitchLanguage).Content = L.En ? "Español" : "English"; // el idioma al que se cambia
         Btn("NewBtn", New); share = Btn("ShareBtn", () => { });
         share.Click += delegate { share.ContextMenu.PlacementTarget = share; share.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; share.ContextMenu.IsOpen = true; };
