@@ -137,7 +137,7 @@ partial class LauncherUi
     Release release;
     readonly string[] args;
     readonly Border updateBox;
-    readonly CheckBox closeBox;
+    readonly CheckBox closeBox, hideBox;
     readonly TextBlock updateText, versionText, storeText;
 
     // Cambia entre español e inglés rehaciendo la ventana.
@@ -174,6 +174,15 @@ partial class LauncherUi
         RoutedEventHandler closing = delegate { try { lib.Setting("cerrar", closeBox.IsChecked == true ? "1" : ""); } catch (Exception ex) { Ui.Error(W, ex); } };
         closeBox.Checked += closing;
         closeBox.Unchecked += closing;
+        // si no se cierra: ocultarlo o (por defecto) minimizarlo mientras se juega
+        hideBox = Ui.Find<CheckBox>(W, "HideBox");
+        hideBox.IsChecked = lib.Setting("ocultar") == "1";
+        RoutedEventHandler hiding = delegate { try { lib.Setting("ocultar", hideBox.IsChecked == true ? "1" : ""); } catch (Exception ex) { Ui.Error(W, ex); } };
+        hideBox.Checked += hiding;
+        hideBox.Unchecked += hiding;
+        hideBox.IsEnabled = closeBox.IsChecked != true;
+        closeBox.Checked += delegate { hideBox.IsEnabled = false; };
+        closeBox.Unchecked += delegate { hideBox.IsEnabled = true; };
         Btn("LangBtn", SwitchLanguage).Content = L.En ? "Español" : "English"; // el idioma al que se cambia
         Btn("NewBtn", New); share = Btn("ShareBtn", () => { });
         share.Click += delegate { share.ContextMenu.PlacementTarget = share; share.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; share.ContextMenu.IsOpen = true; };
@@ -982,17 +991,18 @@ partial class LauncherUi
         Process game = null;
         if (!await Work(L.T("Abriendo el juego..."), () => game = lib.Play(p))) return;
         try { lib.Setting("perfil", p == null ? "vanilla" : p.Id); } catch { }
-        // la ventana se oculta mientras se juega (y así Steam sigue contando la sesión)
         if (browser != null && !browser.Closed) browser.Close();
         if (closeBox.IsChecked == true) { W.Close(); return; } // el juego sigue abierto por su cuenta
-        W.Hide();
+        // si no, se oculta o se minimiza mientras se juega, y vuelve al salir del juego
+        bool hide = hideBox.IsChecked == true;
+        WindowState before = W.WindowState;
+        if (hide) W.Hide(); else W.WindowState = WindowState.Minimized;
         await Task.Run(() => game.WaitForExit());
         int code = 0;
         try { code = game.ExitCode; } catch { }
-        // abierto por Steam: al salir del juego se cierra, para que Steam deje de contar la sesión
-        if (fromSteam && code != 3) { W.Close(); return; }
         Reload();
-        W.Show();
+        if (hide) W.Show();
+        W.WindowState = before == WindowState.Minimized ? WindowState.Normal : before;
         W.Activate();
         status.Text = code == 3 && p != null ? L.T("El juego se cerró porque no se pudieron separar las partidas del perfil.") : "";
     }

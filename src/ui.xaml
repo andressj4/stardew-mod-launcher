@@ -204,7 +204,8 @@
 
       <DockPanel Grid.Row="4" Margin="0,16,0,0">
         <Button x:Name="PlayBtn" DockPanel.Dock="Right" Content="Jugar" Style="{StaticResource Primary}" IsDefault="True"/>
-        <CheckBox x:Name="CloseBox" DockPanel.Dock="Right" Content="Cerrar al jugar" ToolTip="Cierra el launcher al abrir el juego, en vez de ocultarlo hasta que termines" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,16,0"/>
+        <CheckBox x:Name="HideBox" DockPanel.Dock="Right" Content="Ocultar al jugar" ToolTip="Oculta el launcher mientras juegas; vuelve a aparecer al salir del juego. Si no, se minimiza." VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,16,0"/>
+        <CheckBox x:Name="CloseBox" DockPanel.Dock="Right" Content="Cerrar al jugar" ToolTip="Cierra el launcher al abrir el juego" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,16,0"/>
         <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="#6A6250" TextWrapping="Wrap" Margin="0,0,16,0"/>
       </DockPanel>
     </Grid>
